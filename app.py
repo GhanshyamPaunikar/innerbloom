@@ -3074,12 +3074,20 @@ def build_agent_prompt(message: str, observations: Optional[List[dict]],
 # written without the entries: what the model can't see, it can't pass off as
 # the answer.
 
-# Not "Who did I see this month?": its answer is a list drawn from many entries.
+# Who, what, when, where, how much. Not "Who did I see this month?": its answer is
+# a list drawn from many entries. Not a yes-or-no question either ("Was I wrong to
+# shout at him?", "Is Mom upset with me?"): those ask for more than a line in an
+# entry, and deserve better than "I don't see that".
 _FACT_RX = re.compile(
     r"^\W*(?:(?:so|and|but|ok|okay|hey|well),? )?(?!who (?:did|do|have) (?:i|we)\b)"
-    r"(?:when|where|who|whose|which|how (?:much|many|long|often|old|far)|did|does|has|had|was|were|is|are|"
+    r"(?:when|where|who|whose|which|how (?:much|many|long|often|old|far)|"
     r"what(?:['’]s)?(?! (?:am|do|have|should|can|could|would|if|about|makes?|keeps?)\b))\b"
     r"(?!.*\b(?:should|can|could|would) (?:i|we)\b)", re.I | re.S)
+# A question about feelings or meaning has no one sentence that answers it.
+_REFLECTIVE_RX = re.compile(
+    r"\b(?:feel\w*|felt|bother\w*|wrong|upset|learn\w*|matter\w*|want\w*|need\w*|afraid|scared|fear\w*|avoid\w*|chang\w*|"
+    r"pattern\w*|mean\w*|think|thought|better|worse|fault|love\w*|hate\w*|trust|worth|stuck|mood|stress\w*|hurt\w*|miss(?:ing)?|"
+    + "|".join(EMOTIONS) + r")\b", re.I)
 
 # Words that name no subject: "What did I do on Sunday?" asks only about a time,
 # and then whatever was written that day is the answer.
@@ -3089,7 +3097,8 @@ _NO_SUBJECT = set(_WEEKDAYS) | set(
 
 
 def _asks_a_fact(message: str) -> bool:
-    return bool(_FACT_RX.match(message)) and any(w not in _NO_SUBJECT for w in tokenize(message))
+    return (bool(_FACT_RX.match(message)) and not _REFLECTIVE_RX.search(message)
+            and any(w not in _NO_SUBJECT for w in tokenize(message)))
 
 
 _CHECK_PROMPT = """Question: "{question}"
@@ -3118,12 +3127,14 @@ def check_answer(message: str, found: List[dict]) -> tuple:
     return ("", "") if unsure or not found else ("no", "")
 
 
-def checked_prompt(message: str, observations: List[dict], prior_turn: Optional[dict] = None) -> tuple:
+def checked_prompt(message: str, observations: List[dict], prior_turn: Optional[dict] = None,
+                   asked: str = "") -> tuple:
     """The reply prompt for a question of fact, after the check: (prompt, what
-    the check found, the id of the entry with the answer)."""
+    the check found, the id of the entry with the answer). `asked` is a follow-up
+    in full: "And who bought it?" means nothing without the question before it."""
     found = {e["full_id"]: e for o in observations if o["tool"] == "search_entries" and isinstance(o.get("result"), list)
              for e in o["result"]}
-    verdict, source = check_answer(message, list(found.values()))
+    verdict, source = check_answer(asked or message, list(found.values()))
     if verdict == "no":
         return build_agent_prompt(message, None, prior_turn), verdict, source
     prompt = build_agent_prompt(message, observations, prior_turn)
@@ -3172,7 +3183,7 @@ def chat_agent(data: ChatInput):
         # by rules, with no model call; everything else gets the classifier
         # and then the planner, as before. For follow-ups the planner gets a
         # combined query so it doesn't search for the literal "tell me more".
-        plan, period = None, _period_in(msg)
+        plan, period, asked = None, _period_in(msg), msg
         if is_smalltalk(msg):
             classified = {"small_talk": True, "follow_up": False, "brevity": False, "source": "rules"}
         else:
@@ -3185,7 +3196,7 @@ def chat_agent(data: ChatInput):
                 if not classified.get("small_talk"):
                     planner_msg = (classifier_followup_query(msg, classified, _history_for_class)
                                    if classified.get("follow_up") else msg)
-                    plan = plan_tools(planner_msg)
+                    plan, asked = plan_tools(planner_msg), planner_msg
                     period = period or _period_in(planner_msg)
         if safety:
             # A flagged message ("thanks for everything. goodbye.") never gets
@@ -3317,7 +3328,7 @@ def chat_agent(data: ChatInput):
         if read and _asks_a_fact(msg) and any(o["tool"] == "search_entries" for o in observations):
             yield event({"type": "step", "id": "check", "kind": "check",
                          "label": "Checking your entries", "status": "running"})
-            prompt, verdict, source = checked_prompt(msg, observations, _prior)
+            prompt, verdict, source = checked_prompt(msg, observations, _prior, asked)
             read = [] if verdict == "no" else sorted(read, key=lambda e: e["id"] != source)  # the answer's entry first
             yield event({"type": "step", "id": "check", "kind": "check", "label": "Checking your entries", "status": "done",
                          "detail": {"yes": "found it", "no": "not in the entries found"}.get(verdict, "")})

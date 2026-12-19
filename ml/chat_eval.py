@@ -118,6 +118,8 @@ def main(argv=None) -> int:
         if only and q["id"] not in only:
             continue
         app.save_file(app.CHAT_FILE, [])
+        if q.get("after"):  # a follow-up: the question before it is asked first
+            client.post("/chat/agent", json={"message": q["after"]})
         question, reply, steps, linked, started = fill(q["question"], now), "", [], [], time.time()
         for line in client.post("/chat/agent", json={"message": question}).text.splitlines():
             event = json.loads(line)

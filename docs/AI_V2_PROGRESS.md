@@ -410,13 +410,13 @@ A full check of the project, run as a person would use it (fictional journals, t
 
 The crisis pop-up was also taller than the window, with its close button out of reach at small sizes; it now fits and scrolls.
 
-Checks: 124 tests pass, among them the first ones for the page's own code (`tests/test_page.py`, run in Node.js) and for what the chat model is given to read (`tests/test_chat_truth.py`). The Mac app was built and started: its journal folder is in the person's Library. Export, Cancel and saving over an old backup were tried in the desktop window. The demo was run with the live site's package versions.
+Checks: 125 tests pass, among them the first ones for the page's own code (`tests/test_page.py`, run in Node.js) and for what the chat model is given to read (`tests/test_chat_truth.py`). The Mac app was built and started: its journal folder is in the person's Library. Export, Cancel and saving over an old backup were tried in the desktop window. The demo was run with the live site's package versions.
 
 ### Does chat tell the truth? (`python -m ml.chat_eval`)
 
-A fictional journal of ten entries and 24 questions: facts, days and periods, things never written, and one general question. Eight of them were first put to the old code, twice each, on an earlier version of that journal: 12 of 16 replies were wrong and two half right. It invented a hike, priced a 4,800-rupee repair at $150, and said Sam's move wasn't in the entries when it was.
+A fictional journal of ten entries and 27 questions: facts, a follow-up, days and periods, things never written, feelings, and one general question. Eight of them were first put to the old code, twice each, on an earlier version of that journal: 12 of 16 replies were wrong and two half right. It invented a hike, priced a 4,800-rupee repair at $150, and said Sam's move wasn't in the entries when it was.
 
-**Now 23 of 24 are right**, and every source link is (`reports/chat-2026-12-18.json`). The miss has the fact right but speaks as the person: "We've been running together" instead of "You've". One run is a small sample and the questions were in view while the prompts were written, so write new ones before trusting the number too far.
+**Now 23 of 24 are right**, and every source link is (`reports/chat-2026-12-18.json`). The miss has the fact right but speaks as the person: "We've been running together" instead of "You've". Three questions were added the day after and are not in that report: a follow-up and two about feelings, asked once each, all with a fitting answer. One run is a small sample and the questions were in view while the prompts were written, so write new ones before trusting the number too far.
 
 What mattered, in the order it was found:
 
@@ -424,7 +424,8 @@ What mattered, in the order it was found:
 2. **Near misses.** Asked about the rent, the 7B gave the deposit the landlord is returning. Five wordings of the rule got between 1 and 9 of 10 trick questions right, and a check inside the same long prompt changed its mind when only the date format changed. One entry at a time, with nothing around it, the same model was right in 31 of 31 cases, 14 of them new.
 3. **What it can see, it uses.** Three replies ignored a correct "no" while the tempting number was still in the prompt, so after a "no" the entries are left out.
 4. **Who did what.** "You sold his scooter", when Dad did, in 3 of 8 replies about yesterday. Going through the entries in order fixed that, and stopped it leaving people out of "Who did I spend time with this week?".
-5. **Days.** From dates written 2026-12-13 it named wrong weekdays; entries now say "Sunday 13 December".
+5. **Where the check must keep out.** "Was I wrong to shout at him?" and "What is bothering me?" have no one sentence that answers them, and "I don't see that in your entries" would be a cold reply, so only who, what, when, where and how much are checked. A follow-up ("And who bought it?") is checked together with the question before it.
+6. **Days.** From dates written 2026-12-13 it named wrong weekdays; entries now say "Sunday 13 December".
 
 Small slips remain possible: in one test it put a Thursday evening call on Friday. Each answer links the entries it used, so they can be checked.
 

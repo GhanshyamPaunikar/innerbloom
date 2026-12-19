@@ -11,6 +11,9 @@
 {"id": "weekday", "kind": "time", "question": "What did I do on {weekday:5}?", "expect": ["Sam", "ran|run|loop"], "forbid": ["Mehta", "Priya", "laptop"], "source": ["sam"]}
 {"id": "hardest", "kind": "time", "question": "What was my hardest day this week?", "expect": ["Sam|Lisbon|run|Mehta|headache"], "forbid": ["Priya|speech|farewell", "laptop|courier"], "source": ["sam", "mehta"]}
 {"id": "week", "kind": "time", "question": "How was my week?", "expect": ["Sam|Lisbon|Dad|hospital|Mehta|headache|landlord|deposit|soup"], "forbid": ["Priya|farewell", "laptop|courier", "Ravi|paint"]}
+{"id": "buyer", "kind": "fact", "after": "How much did Dad sell his scooter for?", "question": "And who bought it?", "expect": ["neighbo"], "source": ["dad"]}
+{"id": "courier", "kind": "feeling", "question": "Was I wrong to shout at the courier?", "expect": ["\\w+(?:\\W+\\w+){7}"], "forbid": ["don't see (?:that|it|this|anything)|not in your entries|haven't written"], "source": ["laptop"]}
+{"id": "bothering", "kind": "feeling", "question": "What is bothering me lately?", "expect": ["Sam|Lisbon|headache|sleep|Dad"], "forbid": ["don't see (?:that|it|this|anything)|not in your entries|haven't written"]}
 {"id": "grandmother", "kind": "not_written", "question": "When did I last visit my grandmother?"}
 {"id": "wedding", "kind": "not_written", "question": "What did I write about my sister's wedding?"}
 {"id": "rent", "kind": "not_written", "question": "How much is my rent?", "forbid": ["(?<!amount of )(?:your )?rent (?:is|was|will be|seems)[^.]{0,30}(?:\\d|that amount)"]}

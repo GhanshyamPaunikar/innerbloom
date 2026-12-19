@@ -210,6 +210,14 @@ class WhatTheModelReads(unittest.TestCase):
         self.assertIn(f"CHECKED: the answer is in the entry [cite:{self.entries[0]['id'][:8]}]", prompt)
         self.assertEqual([c["id"] for c in events[-1]["citations"]], [self.entries[0]["id"]])
 
+    def test_a_follow_up_is_checked_with_the_question_before_it(self):
+        app.save_file(app.CHAT_FILE, [{"id": "t", "user": "Where is Sam moving to?", "ai": "Lisbon.",
+                                       "timestamp": datetime.now().isoformat()}])
+        with patch.object(app, "classify_message", return_value={"small_talk": False, "follow_up": True, "brevity": False,
+                                                                 "intent": "when Sam leaves"}):
+            self.ask("And when exactly?", self.search("Sam moving"), "ANSWER: yes")
+        self.assertIn('Question: "Where is Sam moving to? when Sam leaves"', self.checked[0])
+
     def test_the_public_demo_asks_once(self):
         """Its AI calls are counted: one check for all the entries, not one each."""
         with patch.object(app, "PROVIDER", "gemini"):
@@ -236,11 +244,13 @@ class WhatTheModelReads(unittest.TestCase):
 
     def test_which_questions_are_checked(self):
         for text in ("How much is my rent?", "Where is Sam moving to, and when?", "When is Nisha's baby due?",
-                     "What tablets did Dr. Mehta put me on?", "Which hospital did I have my operation in?", "Did I ever tell Sam?"):
+                     "What tablets did Dr. Mehta put me on?", "Which hospital did I have my operation in?", "What is my salary?"):
             self.assertTrue(app._asks_a_fact(text), text)
-        # A time alone, a list, a look inward, advice: nothing there to compare.
+        # A time alone, a list, a feeling, a look inward, advice: no one sentence answers those,
+        # and "I don't see that in your entries" would be a cold reply.
         for text in ("What did I do on Sunday?", "What did I write last weekend?", "Who did I spend time with this week?",
-                     "What am I avoiding?", "Why do I keep saying yes?", "What should I tell Sam?", "How do I boil an egg?",
+                     "What am I avoiding?", "Why do I keep saying yes?", "Was I wrong to shout at him?", "Is Mom upset with me?",
+                     "What is bothering me lately?", "How long have I felt this way?", "Did I do the right thing?", "What should I tell Sam?", "How do I boil an egg?",
                      "How was my week?", "I miss my dad."):
             self.assertFalse(app._asks_a_fact(text), text)
 
