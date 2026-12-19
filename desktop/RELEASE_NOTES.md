@@ -1,3 +1,13 @@
+> **Already using 1.0.0? Copy your journal out before you install this version.** 1.0.0 kept your journal inside the app, so replacing the app deletes it. The steps are under [Moving from 1.0.0](#moving-from-100). It takes about two minutes, and you only do it once.
+
+## New in 1.0.1
+
+- **Your journal is kept in your own folder**, where updates never touch it.
+- **Chat answers from your own words.** It reads the entries themselves, knows what day it is, and tells you when something isn't in your entries instead of guessing.
+- **Export saves a file.** In 1.0.0 it saved nothing and replaced the app with plain text.
+- **Nothing you type gets lost while an entry is saving**, and pressing save twice no longer makes two copies.
+- **Crisis help lines are corrected**, with India's free national line added.
+
 ## Download Innerbloom
 
 Pick the file for your computer from **Assets** below:
@@ -20,6 +30,26 @@ Not sure which Mac you have? Click the Apple menu, then **About This Mac**, and 
 1. Right-click the `.zip` file, choose **Extract All**, and extract it to a folder you'll keep (Documents is fine).
 2. Open the folder and double-click **Innerbloom.exe**. If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**. You only do this once.
 3. Optional: right-click Innerbloom.exe and choose **Pin to Start**.
+
+### Moving from 1.0.0
+
+Do this first if you have written anything in 1.0.0.
+
+**On a Mac**
+
+1. Quit Innerbloom.
+2. In Finder, open **Applications**, right-click **Innerbloom** and choose **Show Package Contents**. Open **Contents**, then **Frameworks**, and copy the **data** folder to your Desktop.
+3. Install this version, open it once, then quit it.
+4. In Finder, choose **Go → Go to Folder**, type `~/Library/Application Support/Innerbloom` and press Return. Copy everything from the **data** folder on your Desktop into it.
+
+**On Windows**
+
+1. Close Innerbloom.
+2. Open the folder you extracted 1.0.0 to, then **_internal**, and copy the **data** folder to your Desktop.
+3. Extract this version to a new folder, open it once, then close it.
+4. Press **Windows + R**, type `%APPDATA%\Innerbloom` and press Enter. Copy everything from the **data** folder on your Desktop into it.
+
+Open Innerbloom and check that your entries are there before you delete anything.
 
 ### First start
 

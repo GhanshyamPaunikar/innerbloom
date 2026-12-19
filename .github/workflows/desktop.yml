@@ -34,8 +34,7 @@ jobs:
       - name: Start the built app once and check its pages
         shell: bash
         env:
-          INNERBLOOM_SMOKE_TEST: "1"
-          INNERBLOOM_DATA_DIR: ${{ runner.temp }}/innerbloom-smoke
+          INNERBLOOM_SMOKE_TEST: "1"  # no INNERBLOOM_DATA_DIR: the check is that the app picks a safe folder itself
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then dist/Innerbloom/Innerbloom.exe; else dist/Innerbloom.app/Contents/MacOS/Innerbloom; fi
       - uses: actions/upload-artifact@v4

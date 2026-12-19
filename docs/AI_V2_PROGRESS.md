@@ -387,10 +387,60 @@ Checks: 88 tests pass (new ones cover each fix). Safety set with the model off: 
 - Background model calls have no overall time limit, so one runaway job holds up the others.
 - Wellbeing's "last two weeks" falls back to the newest 25 entries of any age.
 - Triggers can take the direction of the wrong label; contradictions accept a "behaviour" dated before the promise and show repeated evidence.
-- Chat rules drop "this week/month" ("hardest day this week" searches everything; "this month" summarises a week); an empty lookup leaves the drafter told not to say nothing was found.
 - Saved chat replies lose their line breaks (`scrub_banned_phrases`), and its banned-phrase list can never match (the `x` flag).
-- Front end: Cmd/Ctrl-S can save an entry twice; reflection answers can be saved against new questions or another entry; the chat history can show twice; the command palette can open the wrong entry; several dates show a day early west of UTC and "Yesterday" counts 48 hours; a failed chat stream leaves the typing dots; hidden people can't be unhidden; Entries stops at 500.
+- Front end: reflection answers can be saved against new questions or another entry; the chat history can show twice; the command palette can open the wrong entry; several dates show a day early west of UTC and "Yesterday" counts 48 hours; a failed chat stream leaves the typing dots; hidden people can't be unhidden; Entries stops at 500.
 - A 29 February birthday can't be saved; Spotify plays are bucketed by UTC.
 - Memory embeddings: a failing embed model retries every chat turn on every message; chat turns are saved without their embedding version; single-chunk long entries count as stale forever.
 - ML: `safety_eval --model` reports the word-rule fallback as the model's numbers when the classifier fails; public examples end on a different token from full ones; two validation scenes are reworded in training-only data; `eval_hf` reuses old replies; notebook 02 needs `BASE`/`OUT` re-set after a runtime restart, and notebook 03 clones a merged branch; `innerbloom-ai-v2/notebooks/02_emotion_training.ipynb` is a stale Colab copy that writes to the same Drive folder.
 - Smaller: `release_reader.py --upload` sends the whole `--out` folder; the desktop build doesn't run for changes to `innerbloom_core/`, `index.html` or `assets/`; the launcher can't find a Homebrew-only Ollama when opened from Finder; `tests/test_public_demo.py` makes real Gemini calls.
+
+## Seven urgent fixes (2026-12-18)
+
+A full check of the project, run as a person would use it (fictional journals, the real models, the published app and the live demo), found seven faults to fix first.
+
+| Fault | What went wrong | Now |
+|---|---|---|
+| Crisis help lines | AASRA's number was no longer its 24-hour line, iCall's closing time was an hour late, the pop-up had its own list with an old Vandrevala number and a wrong name, and neither list had India's national line | One list in `innerbloom_core/safety.py`, read on each organisation's own site, used by the pop-up, the chat card and the note after saving. Numbers can be tapped. Old chats show today's numbers |
+| Desktop app 1.0.0 | Kept the journal inside the app, so an update deletes it. Fixed in the code on 2026-11-28, never released | Release notes for 1.0.1 say how to move a 1.0.0 journal out first. The build now fails if the app would keep the journal inside itself; its old test set the folder by hand and could not see this |
+| Live demo | Ran code from 2026-11-05: "I am not okay. I want to die." showed no help while typing, "I ran 5 kms today" the full alert | Both are right in this code; `scripts/export_website_demo.py` carries it to the website |
+| Chat made things up | Replies were written from one-line summaries, without today's date, and with the order not to admit when something isn't written. "How was my week?" was given about the three oldest entries, and a day with two entries only its first | Replies are written from the entries' own words; days and periods are worked out by the app; a question of fact is checked against the entries first, and when none answers it the reply is written without them; a link on the wrong entry is moved. Details below |
+| Words typed while saving | Deleted from the box, the draft and the entry; pressing Cmd+S three times saved three copies | What was typed meanwhile stays; one save at a time |
+| Export in the desktop app | Saved nothing and replaced the app with the journal's text | The app asks where to keep it and writes the file itself, over an old backup too |
+| Private files and Git | `.gitignore` named files one by one and missed `journal.json.unreadable-…` (added on 2026-11-28) | Everything in `data/` is ignored |
+
+The crisis pop-up was also taller than the window, with its close button out of reach at small sizes; it now fits and scrolls.
+
+Checks: 124 tests pass, among them the first ones for the page's own code (`tests/test_page.py`, run in Node.js) and for what the chat model is given to read (`tests/test_chat_truth.py`). The Mac app was built and started: its journal folder is in the person's Library. Export, Cancel and saving over an old backup were tried in the desktop window. The demo was run with the live site's package versions.
+
+### Does chat tell the truth? (`python -m ml.chat_eval`)
+
+A fictional journal of ten entries and 24 questions: facts, days and periods, things never written, and one general question. Eight of them were first put to the old code, twice each, on an earlier version of that journal: 12 of 16 replies were wrong and two half right. It invented a hike, priced a 4,800-rupee repair at $150, and said Sam's move wasn't in the entries when it was.
+
+**Now 23 of 24 are right**, and every source link is (`reports/chat-2026-12-18.json`). The miss has the fact right but speaks as the person: "We've been running together" instead of "You've". One run is a small sample and the questions were in view while the prompts were written, so write new ones before trusting the number too far.
+
+What mattered, in the order it was found:
+
+1. **Own words instead of summaries, and dates.** Facts went from mostly wrong to right every time.
+2. **Near misses.** Asked about the rent, the 7B gave the deposit the landlord is returning. Five wordings of the rule got between 1 and 9 of 10 trick questions right, and a check inside the same long prompt changed its mind when only the date format changed. One entry at a time, with nothing around it, the same model was right in 31 of 31 cases, 14 of them new.
+3. **What it can see, it uses.** Three replies ignored a correct "no" while the tempting number was still in the prompt, so after a "no" the entries are left out.
+4. **Who did what.** "You sold his scooter", when Dad did, in 3 of 8 replies about yesterday. Going through the entries in order fixed that, and stopped it leaving people out of "Who did I spend time with this week?".
+5. **Days.** From dates written 2026-12-13 it named wrong weekdays; entries now say "Sunday 13 December".
+
+Small slips remain possible: in one test it put a Thursday evening call on Friday. Each answer links the entries it used, so they can be checked.
+
+A reply takes about a minute on the 8 GB M1 with other apps open, most of it loading: every lookup swaps the chat model for the memory model and back. One such swap per message is gone (after each reply the app stored an embedding nothing read), which roughly pays for the check.
+
+### Found, not fixed yet (2026-12-18)
+
+- **Readings can't be corrected.** The main feeling is wrong in about 1 entry of 4 (locked test: 74.5% right), and only the text can be edited. The 1–10 rating people give is stored and never used.
+- **The reader's score is for one-sentence entries.** Half the test entries are 16 words or fewer; the shipped reader has not been scored on `test_long`.
+- **Burnout and spiral warnings fire for ordinary moods.** Simulated people with random moods and no trend got at least one warning on 24% (mostly good moods) to 57% (mixed) of days; four calm days and one mildly frustrating one is a "watch". None of the four insight engines has been scored.
+- **Edited entries and reflection answers skip the crisis check.** In other languages it works only with the model on (five of five caught); typing and an unreachable model are covered in English only.
+- **Python 3.13 and newer:** the pinned `pydantic` has no ready-made build for them. The tests pass on newer versions of all five packages.
+- **Size:** three years of daily entries make a 92 MB `journal.json`, 99% of it embeddings, and every save rewrites it (about 3 s). An entry reaches the disk only after the model has read it.
+- The public demo's Settings say "Nothing ever leaves this machine" and "Running locally via Ollama"; it uses Gemini. Settings always name `qwen2.5:7b`, whatever the model.
+- Entries over about 3,000 words can never be read, and the page blames the connection.
+- Export leaves out chats, reflections, people notes and the time of day; nothing can be imported.
+- The feelings filter lacks tired, angry, content, lonely, proud, overwhelmed and neutral. Esc or a click outside throws away an edit without asking. Cleared chats stay on screen until a reload. The memory map is 26 pixels wide on a phone. Dictation never works in the desktop app. The app's name is cut off at 1,024 pixels.
+- `/search` sends the embeddings along (2 MB for 25 results) and, like Connections, returns recent entries that have nothing in common with the query.
+- Unused: `/graph`, `/spotify/mood`, `/spotify/listening-pattern`, `/insights/refresh-all`, `/chat`, `/chat/stream` and the page's `sendChatStream`.

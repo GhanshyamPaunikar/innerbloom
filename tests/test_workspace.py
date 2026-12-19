@@ -1,5 +1,6 @@
 """Verify local UI serving without exposing repository or journal files."""
 import os
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -33,6 +34,15 @@ class WorkspaceServingTests(unittest.TestCase):
     def test_private_paths_are_not_static(self):
         for path in ["/data/journal.json", "/app.py", "/.env", "/assets/%2e%2e/app.py"]:
             self.assertEqual(self.client.get(path).status_code, 404, path)
+
+    def test_private_files_stay_out_of_git(self):
+        """Set-aside and copied journals too, not only the files the app writes."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        names = ["data/journal.json", "data/journal.json.unreadable-20261218-120000", "data/my backup.json"]
+        out = subprocess.run(["git", "check-ignore", *names], cwd=root, capture_output=True, text=True)
+        if out.returncode == 128:
+            self.skipTest("not a git checkout")
+        self.assertEqual(out.stdout.replace('"', "").splitlines(), names)
 
     def test_demo_is_explicitly_identified(self):
         with patch.dict(os.environ, {"INNERBLOOM_DEMO": "1"}):

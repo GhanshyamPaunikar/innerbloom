@@ -137,7 +137,13 @@ python -m pytest -q
 
 `python tests/test_app.py` also runs the backend suite on its own and prints each check.
 
-The backend suite runs end to end against FastAPI's `TestClient`, with Ollama and Spotify mocked: entries, chat, the agent loop, insight engines, search, crisis detection, stats, Spotify and People, plus concurrent saves, failed analyses, wellbeing levels, deleted-entry cleanup and the local-only request rules. `tests/test_safety.py` holds fictional crisis-detection cases: clear statements that must be caught, harmless ones that must not alarm, and an unreachable model. The workspace tests check that only the page and its assets are ever served. The demo tests cover private sandboxes, time zones and AI limits.
+The backend suite runs end to end against FastAPI's `TestClient`, with Ollama and Spotify mocked: entries, chat, the agent loop, insight engines, search, crisis detection, stats, Spotify and People, plus concurrent saves, failed analyses, wellbeing levels, deleted-entry cleanup and the local-only request rules. `tests/test_safety.py` holds fictional crisis-detection cases: clear statements that must be caught, harmless ones that must not alarm, and an unreachable model. The workspace tests check that only the page and its assets are ever served. The demo tests cover private sandboxes, time zones and AI limits. `tests/test_page.py` runs the page's own save code and needs Node.js; without it those checks are skipped.
+
+Those tests fake the AI. To see whether your real model answers truthfully, ask it questions about a fictional journal with known answers (about 25 minutes on an 8 GB M1, with Ollama running):
+
+```bash
+python -m ml.chat_eval
+```
 
 ## API reference
 

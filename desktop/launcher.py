@@ -124,9 +124,14 @@ def main() -> int:
     url = f"http://127.0.0.1:{port}{start}"
     if os.environ.get("INNERBLOOM_SMOKE_TEST") == "1":  # used by the build: start, check the pages, quit
         import requests
+        from app import DATA_DIR
+        # Version 1.0.0 kept the journal inside the app, where an update deletes it.
+        if Path(DATA_DIR).resolve().is_relative_to(HERE.resolve()):
+            print(f"smoke test failed: the journal would be kept inside the app, at {DATA_DIR}", flush=True)
+            return 1
         pages = {p: requests.get(f"http://127.0.0.1:{port}{p}", timeout=10).status_code
                  for p in ("/app", "/setup", "/setup/status", "/assets/base.css")}
-        print("smoke test", pages, flush=True)
+        print("smoke test", pages, "journal folder:", DATA_DIR, flush=True)
         return 0 if set(pages.values()) == {200} else 1
     try:
         import webview
@@ -134,12 +139,14 @@ def main() -> int:
         webview = None
     if webview is not None:
         try:
+            os.environ["INNERBLOOM_DESKTOP"] = "1"  # the page then exports through /desktop/export
             webview.create_window("Innerbloom", url, width=1280, height=840, min_size=(900, 600))
             # pywebview's default private mode wipes the page's saved draft and
             # settings on every launch; keep them in the person's own folder.
             webview.start(private_mode=False, storage_path=str(data_dir() / "webview"))
             return 0
         except Exception as exc:  # no system web view (e.g. WebView2 missing): fall back to the browser
+            os.environ.pop("INNERBLOOM_DESKTOP", None)
             print(f"window failed ({exc}); opening in the browser", file=sys.stderr)
     webbrowser.open(url)
     try:
