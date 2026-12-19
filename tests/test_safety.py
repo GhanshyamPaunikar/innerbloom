@@ -207,3 +207,24 @@ class CodeCheckFixes(unittest.TestCase):
     def test_label_found_after_a_prefix(self):
         self.assertEqual(safety._verdict("Answer: CRISIS"), "CRISIS")
         self.assertEqual(safety._verdict("NONE - not a crisis"), "NONE")
+
+
+class HelpLines(unittest.TestCase):
+    def test_every_line_can_be_tapped(self):
+        for r in safety.RESOURCES:
+            with self.subTest(line=r["name"]):
+                digits = lambda s: "".join(c for c in s if c.isdigit())
+                if r["link"].startswith("tel:"):
+                    self.assertIn(digits(r["link"]), digits(r["detail"]))
+                else:
+                    self.assertEqual(r["link"], "https://" + r["detail"])
+
+    def test_the_gentle_lines_are_always_open(self):
+        self.assertIn("24/7", safety.GENTLE_RESOURCES[0]["detail"])
+        self.assertIn("worldwide", safety.GENTLE_RESOURCES[1]["name"])
+
+    def test_old_chats_show_todays_numbers(self):
+        old = {"level": "high", "message": "m", "resources": [{"name": "AASRA (India)", "detail": "an old number"}]}
+        self.assertEqual(safety.with_current_lines(old)["resources"], safety.RESOURCES)
+        self.assertEqual(safety.with_current_lines({**old, "level": "soft"})["resources"], safety.GENTLE_RESOURCES)
+        self.assertEqual(old["resources"][0]["detail"], "an old number")

@@ -457,6 +457,34 @@ class DesktopSetup(unittest.TestCase):
         self.assertEqual(launcher.data_dir().name, "Innerbloom")
         self.assertNotIn(str(ROOT), str(launcher.data_dir()))
 
+    def test_export_writes_the_file_itself(self):
+        """Over an existing backup too; and nothing when the person cancels."""
+        import types
+        from unittest.mock import patch
+        import app as backend
+        from desktop import setup_routes as sr
+        with tempfile.TemporaryDirectory() as d:
+            backup = Path(d) / "my journal.md"
+            backup.write_text("OLD BACKUP", encoding="utf-8")
+            for picked, saved in ((str(backup), str(backup)), ((str(backup),), str(backup)), (None, None)):
+                window = types.SimpleNamespace(create_file_dialog=lambda *a, picked=picked, **k: picked)
+                fake = types.SimpleNamespace(windows=[window], SAVE_DIALOG=30)
+                with patch.dict(sys.modules, {"webview": fake}), \
+                     patch.object(backend, "export_markdown", return_value="# Journal, café"):
+                    self.assertEqual(sr.export_to_file(), {"saved": saved})
+            self.assertEqual(backup.read_text(encoding="utf-8"), "# Journal, café")
+
+    def test_only_the_desktop_window_exports_that_way(self):
+        import os
+        from unittest.mock import patch
+        import app as backend
+        tag = b'<meta name="innerbloom-desktop"'
+        with patch.dict(os.environ, {"INNERBLOOM_DESKTOP": "1"}):
+            self.assertIn(tag, backend.journal_workspace().body)
+        with patch.dict(os.environ):
+            os.environ.pop("INNERBLOOM_DESKTOP", None)
+            self.assertNotIn(tag, backend.journal_workspace().body)
+
     def test_backend_uses_the_user_folder(self):
         """setup_routes imports app.py, which fixes its data folder on import, so the
         launcher must set the folder before that import or the journal lands in the app."""

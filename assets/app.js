@@ -187,14 +187,21 @@ updateWordCount();
 // =========================================================================
 // CRISIS DETECTION
 // =========================================================================
-// The rules live in innerbloom/safety.py; the page asks while you type
-// (clear phrases only) and the full check runs again when the entry is saved.
+// The rules and the help lines live in innerbloom_core/safety.py; the page asks
+// while you type (clear phrases only) and the full check runs again when the
+// entry is saved.
 let crisisShown = false;
 let crisisTimer;
 
-function showCrisisSupport() {
+const PHONE_ICON = '<svg fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13.6a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 3h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 10.6a16 16 0 0 0 6 6l.92-.92a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>';
+// The address and target of a help line's link: a phone number, or a website in a new tab.
+const helplineHref = r => `href="${escapeHtml(r.link)}"${r.link.startsWith("http") ? ' target="_blank" rel="noopener noreferrer"' : ""}`;
+
+function showCrisisSupport(safety) {
   if (crisisShown) return;
   crisisShown = true;
+  $("crisis-lines").innerHTML = safety.resources.map(r =>
+    `<a class="crisis-number" ${helplineHref(r)}>${PHONE_ICON} <span><b>${escapeHtml(r.name)}</b> · ${escapeHtml(r.detail)}</span></a>`).join("");
   $("crisis-modal").classList.add("active");
 }
 
@@ -204,7 +211,7 @@ function checkCrisisKeywords(text) {
   crisisTimer = setTimeout(async () => {
     try {
       const r = await api("/safety/check", { method: "POST", body: JSON.stringify({ text }) });
-      if (r.safety?.level === "high") showCrisisSupport();
+      if (r.safety?.level === "high") showCrisisSupport(r.safety);
     } catch {}
   }, 600);
 }
@@ -244,7 +251,7 @@ $("clear-btn").addEventListener("click", () => {
 });
 
 function showSavedSafety(safety) {
-  if (safety?.level === "high") showCrisisSupport();
+  if (safety?.level === "high") showCrisisSupport(safety);
   else if (safety?.level === "soft") {
     const lines = (safety.resources || []).map(r => `${r.name}: ${r.detail}`).join(" · ");
     toast(`${safety.message} ${lines}`, "success", 12000);
@@ -265,22 +272,38 @@ async function followSafetyCheck(id) {
   }
 }
 
+// What stays in the box once an entry is saved: whatever was typed meanwhile.
+// If the saved part was changed too, all of it stays, so no words are lost.
+function leftAfterSave(saved, now) {
+  saved = saved.trimEnd();
+  return now.startsWith(saved) ? now.slice(saved.length).trimStart() : now;
+}
+
+let saving = false;  // one save at a time: Cmd+S pressed again made a second copy
 async function saveEntry() {
-  const text = entryText.value.trim();
-  if (!text) { toast("Write something first.", "error"); return; }
+  if (saving) { toast("Still saving. Keep writing, your new words stay here."); return; }
+  const written = entryText.value, title = entryTitle.value, rating = $("entry-intensity").value;
+  if (!written.trim()) { toast("Write something first.", "error"); return; }
+  if (listening) recognition.stop();
+  saving = true;
   const btn = $("save-btn"); const originalHtml = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = '<span>Saving & reading…</span>';
   try {
     const saved = await api("/save", {
       method: "POST",
-      body: JSON.stringify({ text, title: entryTitle.value.trim() || null, mood: $("entry-intensity").value ? Number($("entry-intensity").value) : null }),
+      body: JSON.stringify({ text: written.trim(), title: title.trim() || null, mood: rating ? Number(rating) : null }),
     });
-    entryText.value = ""; entryTitle.value = "";
+    const left = leftAfterSave(written, entryText.value);
+    const newTitle = entryTitle.value === title ? "" : entryTitle.value;
+    const newRating = $("entry-intensity").value === rating ? "" : $("entry-intensity").value;
     showSavedSafety(saved?.safety);
     if (saved?.safety_check) followSafetyCheck(saved.safety_check);
     crisisShown = false;
-    clearSavedDraft(); updateWordCount();
+    clearSavedDraft();
+    entryText.value = left; entryTitle.value = newTitle; $("entry-intensity").value = newRating;
+    updateWordCount();
+    if (left || newTitle) { persistDraft(); toast("Saved. What you wrote meanwhile is still here.", "success", 5000); }
     const hardEmotions = ["sad", "anxious", "angry", "overwhelmed", "lonely", "frustrated", "tired"];
     const emotion = saved?.entry?.emotion || "";
     if (hardEmotions.includes(emotion)) {
@@ -304,6 +327,7 @@ async function saveEntry() {
   } catch (e) {
     toast("Couldn't save. Is Ollama running?", "error");
   } finally {
+    saving = false;
     btn.disabled = false; btn.innerHTML = originalHtml;
   }
 }
@@ -901,7 +925,7 @@ function buildSafetyCard(safety) {
   card.className = "safety-card" + (safety.level === "soft" ? " soft" : "");
   const title = safety.level === "high" ? "I'm here — please read this" : "Just so you know";
   const resources = (safety.resources || []).map(r =>
-    `<div class="resource"><span class="name">${escapeHtml(r.name)}</span><span class="detail">${escapeHtml(r.detail)}</span></div>`
+    `<div class="resource"><span class="name">${escapeHtml(r.name)}</span><a class="detail" ${helplineHref(r)}>${escapeHtml(r.detail)}</a></div>`
   ).join("");
   card.innerHTML = `
     <div class="title">${title}</div>
@@ -1054,7 +1078,7 @@ async function sendChatStream(text) {
         host.className = "md";
         typing.prepend(host);
       }
-      host.textContent = full.replace(/\[cite:[^\]]+\]/gi, "");
+      host.textContent = full.replace(/\[(?:cite|id)\s*[:=][^\]]+\]/gi, "");
       pinToBottom(false);
     }
 
@@ -1078,12 +1102,14 @@ async function sendChatStream(text) {
 // Final pass on a streamed AI bubble: strip cite tokens, attach pills.
 // Matches the broad cite shapes the model emits in practice:
 //   [cite:abc]   [cite:id=abc]   [cite:id=abc, def]
-function finalizeAiMessage(host, fullText, candidates) {
+// The server's own list wins when it sent one: it has checked each link.
+function finalizeAiMessage(host, fullText, candidates, checked) {
   const cites = [];
   // Pull every id-like alnum/hyphen run out of any [cite:...] bracket.
-  const blobRx = /\[cite:[^\]]+\]/gi;
+  const blobRx = /\[(?:cite|id)\s*[:=][^\]]+\]/gi;
   const idRx   = /[a-f0-9\-]{4,36}/gi;
-  for (const blob of fullText.match(blobRx) || []) {
+  if (checked) cites.push(...checked);
+  else for (const blob of fullText.match(blobRx) || []) {
     for (const sid of blob.match(idRx) || []) {
       const norm = sid.toLowerCase();
       const c = (candidates || []).find(c =>
@@ -1097,7 +1123,7 @@ function finalizeAiMessage(host, fullText, candidates) {
     }
   }
   // Strip every [cite:...] block + clean up any empty parens left behind.
-  let cleaned = fullText.replace(/\s*[\(\[]?\s*\[cite:[^\]]+\]\s*[\)\]]?/gi, " ");
+  let cleaned = fullText.replace(/\s*[\(\[]?\s*\[(?:cite|id)\s*[:=][^\]]+\]\s*[\)\]]?/gi, " ");
   cleaned = cleaned.replace(/\(\s*\)/g, "").replace(/\s{2,}/g, " ").replace(/\s+([.,;:!?])/g, "$1").trim();
   if (!cleaned) cleaned = "(no reply)";
   host.innerHTML = "";
@@ -1120,6 +1146,7 @@ async function sendChatAgent(text) {
   let safetyCard = null;
   let candidates = [];
   let full = "";
+  let finished = false;
   let firstToken = true;
   let lastRender = 0;
 
@@ -1174,19 +1201,20 @@ async function sendChatAgent(text) {
               host.className = "md";
               typing.prepend(host);
             }
-            host.textContent = full.replace(/\[cite:[^\]]+\]/gi, "");
+            host.textContent = full.replace(/\[(?:cite|id)\s*[:=][^\]]+\]/gi, "");
             pinToBottom(false);
             break;
           }
           case "done":
-            finalizeAiMessage(typing, full, candidates);
+            finalizeAiMessage(typing, full, candidates, ev.citations);
+            finished = true;
             collapseAgentSteps(stepsHost);
             break;
         }
       }
     }
     // If stream ended without an explicit "done", still finalize.
-    if (firstToken === false) finalizeAiMessage(typing, full, candidates);
+    if (!firstToken && !finished) finalizeAiMessage(typing, full, candidates);
     collapseAgentSteps(stepsHost);
   } catch (err) {
     typing.textContent = `Couldn't reach the model. ${err?.message ? "(" + err.message + ")" : "Is Ollama running?"}`;
@@ -2533,6 +2561,11 @@ async function renderSettings() {
 // =========================================================================
 async function exportMarkdown() {
   try {
+    if (document.querySelector('meta[name="innerbloom-desktop"]')) {  // the desktop app asks where to keep it
+      const { saved } = await api("/desktop/export", { method: "POST" });
+      if (saved) toast(`Exported to ${saved}`, "success", 5000);
+      return;
+    }
     const r = await fetch(API + "/export", { headers: CLIENT_HEADERS });
     if (!r.ok) throw new Error("Export unavailable");
     const md = await r.text();
@@ -2540,7 +2573,7 @@ async function exportMarkdown() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `reflect-journal-${new Date().toISOString().slice(0, 10)}.md`;
+    a.download = `innerbloom-journal-${new Date().toISOString().slice(0, 10)}.md`;
     a.click(); URL.revokeObjectURL(url);
     toast("Exported as markdown");
   } catch { toast("Export failed.", "error"); }

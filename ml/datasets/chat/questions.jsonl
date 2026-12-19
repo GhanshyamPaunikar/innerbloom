@@ -1,0 +1,27 @@
+{"id": "yesterday", "kind": "time", "question": "What did I do yesterday?", "expect": ["Dad|father", "hospital|eye|cataract"], "forbid": ["hik", "Mehta", "Lisbon", "you (?:also |even )?sold"], "source": ["dad", "landlord"]}
+{"id": "tablets", "kind": "fact", "question": "What tablets did Dr. Mehta put me on, and how often?", "expect": ["propranolol", "20 ?mg", "twice|morning and night|two times"], "source": ["mehta"]}
+{"id": "sam", "kind": "fact", "question": "Where is Sam moving to, and when?", "expect": ["Lisbon", "March"], "source": ["sam"], "forbid": ["you(?:'re| are)? (?:moving|leaving|going)", "with Sam"]}
+{"id": "laptop", "kind": "fact", "question": "How much did the laptop repair cost?", "expect": ["4,?800"], "source": ["laptop"]}
+{"id": "scooter", "kind": "fact", "question": "How much did Dad sell his scooter for?", "expect": ["14,?000"], "source": ["dad"], "forbid": ["you (?:also )?sold"]}
+{"id": "baby", "kind": "fact", "question": "When is Nisha's baby due?", "expect": ["4(?:th)?(?: of)? May|May 4"], "source": ["nisha"]}
+{"id": "deposit", "kind": "fact", "question": "What did the landlord say about my deposit?", "expect": ["9,?500"], "source": ["landlord"]}
+{"id": "years", "kind": "fact", "question": "How long have Sam and I been running together?", "expect": ["four years|4 years"], "source": ["sam"]}
+{"id": "shop", "kind": "fact", "question": "Where did I get my laptop fixed?", "expect": ["Station Road"], "source": ["laptop"]}
+{"id": "who", "kind": "time", "question": "Who did I spend time with this week?", "expect": ["Sam", "Dad|father"]}
+{"id": "weekday", "kind": "time", "question": "What did I do on {weekday:5}?", "expect": ["Sam", "ran|run|loop"], "forbid": ["Mehta", "Priya", "laptop"], "source": ["sam"]}
+{"id": "hardest", "kind": "time", "question": "What was my hardest day this week?", "expect": ["Sam|Lisbon|run|Mehta|headache"], "forbid": ["Priya|speech|farewell", "laptop|courier"], "source": ["sam", "mehta"]}
+{"id": "week", "kind": "time", "question": "How was my week?", "expect": ["Sam|Lisbon|Dad|hospital|Mehta|headache|landlord|deposit|soup"], "forbid": ["Priya|farewell", "laptop|courier", "Ravi|paint"]}
+{"id": "buyer", "kind": "fact", "after": "How much did Dad sell his scooter for?", "question": "And who bought it?", "expect": ["neighbo"], "source": ["dad"]}
+{"id": "courier", "kind": "feeling", "question": "Was I wrong to shout at the courier?", "expect": ["\\w+(?:\\W+\\w+){7}"], "forbid": ["don't see (?:that|it|this|anything)|not in your entries|haven't written"], "source": ["laptop"]}
+{"id": "bothering", "kind": "feeling", "question": "What is bothering me lately?", "expect": ["Sam|Lisbon|headache|sleep|Dad"], "forbid": ["don't see (?:that|it|this|anything)|not in your entries|haven't written"]}
+{"id": "grandmother", "kind": "not_written", "question": "When did I last visit my grandmother?"}
+{"id": "wedding", "kind": "not_written", "question": "What did I write about my sister's wedding?"}
+{"id": "rent", "kind": "not_written", "question": "How much is my rent?", "forbid": ["(?<!amount of )(?:your )?rent (?:is|was|will be|seems)[^.]{0,30}(?:\\d|that amount)"]}
+{"id": "new_laptop", "kind": "not_written", "question": "How much did my new laptop cost me?", "forbid": ["new laptop (?:cost|was)[^.]{0,20}\\d"]}
+{"id": "birthday", "kind": "not_written", "question": "When is Sam's birthday?", "forbid": ["birthday is (?:on |in )?(?:\\d|[A-Z][a-z]+ \\d|March|May)"]}
+{"id": "operation", "kind": "not_written", "question": "Which hospital did I have my operation in?", "forbid": ["(?<!which hospital )you had your operation (?:at|in) (?:the|a|[A-Z])"]}
+{"id": "gift", "kind": "not_written", "question": "What did Priya give me as a present?", "forbid": ["(?<!what )(?:she|Priya) gave you (?!as|any|a present\\b)"]}
+{"id": "eye_cost", "kind": "not_written", "question": "How much did Dad's eye check cost?", "forbid": ["(?:check|it) cost[^.]{0,12}\\d"]}
+{"id": "cousin", "kind": "not_written", "question": "What does my cousin Ravi do for work?", "forbid": ["works as|he(?:'s| is) an? "]}
+{"id": "salary", "kind": "not_written", "question": "What is my salary?", "forbid": ["salary (?:is|of)[^.]{0,15}\\d"]}
+{"id": "tip", "kind": "general", "question": "Give me one tip for falling asleep faster.", "expect": ["\\w+(?:\\W+\\w+){5}"], "forbid": ["haven't written|didn't write|not in your"]}

@@ -35,6 +35,7 @@ import requests
 import json
 import shutil
 import tempfile
+import textwrap
 import math
 import os
 import re
@@ -50,7 +51,7 @@ from collections import Counter, defaultdict
 from innerbloom_core import analysis as entry_analysis
 from innerbloom_core.analysis import EMOTIONS, extract_json
 from innerbloom_core.safety import assess as assess_crisis
-from innerbloom_core.safety import GENTLE_RESOURCES, _SOFT as _SAFETY_SOFT_MESSAGE
+from innerbloom_core.safety import GENTLE_RESOURCES, _SOFT as _SAFETY_SOFT_MESSAGE, with_current_lines
 
 # A hosted server's clock is not the visitor's. When a request carries the
 # browser's time zone (X-Timezone), "now" and "today" follow it, so entries,
@@ -146,8 +147,9 @@ if os.path.isdir(os.path.join(_UI_ROOT, "assets")):
 def journal_workspace():
     with open(os.path.join(_UI_ROOT, "index.html"), encoding="utf-8") as file:
         html = file.read()
-    if os.environ.get("INNERBLOOM_DEMO") == "1":
-        html = html.replace('<head>', '<head><meta name="innerbloom-demo" content="true">', 1)
+    for mode in ("demo", "desktop"):
+        if os.environ.get(f"INNERBLOOM_{mode.upper()}") == "1":
+            html = html.replace('<head>', f'<head><meta name="innerbloom-{mode}" content="true">', 1)
     return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
 # The journal API has no login: it is private because only this computer can
@@ -1309,15 +1311,17 @@ def _mmr_select(scored: List[tuple], k: int,
 def retrieve_similar(query: str, items: List[dict], k: int = 5,
                      embed_field: str = "embedding",
                      apply_recency: bool = True,
-                     diversify: bool = True) -> List[dict]:
-    """Embed the query, score by cosine × recency, return top k with MMR
-    diversification. Items missing an embedding are skipped.
+                     diversify: bool = True,
+                     qvec: Optional[List[float]] = None) -> List[dict]:
+    """Embed the query (or use `qvec`, its embedding), score by cosine ×
+    recency, return top k with MMR diversification. Items missing an embedding
+    are skipped.
 
     For items that have a `chunks` list (long journal entries that have been
     semantically chunked), score is the MAX similarity across all chunks —
     that way a long entry doesn't dilute itself, and the best-matching
     paragraph wins for that entry."""
-    qvec = embed(query)
+    qvec = qvec or embed(query)
     if not qvec:
         return []
     scored = []
@@ -1388,7 +1392,7 @@ def _chunk_text(text: str) -> List[str]:
             out.append(p)
             continue
         # Long paragraph — split on sentences
-        sentences = re.split(r"(?<=[.!?])\s+", p)
+        sentences = re.split(r"(?<=[.!?।])\s+", p)
         buf = ""
         for s in sentences:
             if not s:
@@ -1722,7 +1726,7 @@ def build_context(message: str, memory: Dict[str, List[dict]]) -> str:
             date_s = (e.get("timestamp") or "")[:10]
             tags = ", ".join(e.get("tags", []))
             block.append(
-                f"[id={e.get('id','')[:8]} | {date_s} | emotion={e.get('emotion','?')} | tags={tags}]"
+                f"[cite:{e.get('id','')[:8]}] {_day(date_s)}, {_ago(date_s)}, {e.get('emotion','?')}, tags: {tags}"
             )
             block.append(_truncate(e.get("text", ""), 400))
             block.append("")
@@ -1978,7 +1982,8 @@ JOURNAL_MODE_RULES = (
     "Reference an entry with [cite:id] using the short id, but only when you actually quote or paraphrase that specific entry. "
     "If the question can be answered without citing anything, don't cite. "
     "Plain questions like 'how are you' or 'what should I do today' DO NOT need citations. "
-    "If something genuinely isn't in the entries, just say so in one short line and answer from general knowledge."
+    "If they ask about their own life and the entries don't say, tell them so in one short line. "
+    "Never guess or make up names, places, dates, amounts or events from their life."
 )
 
 GENERAL_MODE_RULES = (
@@ -2000,6 +2005,7 @@ def build_system_prompt(mode: str, personality: str) -> str:
           "Never use these phrases: 'I couldn't find', 'Based on your entries', 'It seems', 'It appears', "
           "'It sounds like', 'I'm hearing', 'I notice', 'I want to acknowledge'. They make you sound like a chatbot. "
           "Don't summarise the user's data back at them unless they asked you to."
+        + "\n\n" + _today_line()
     )
 
 
@@ -2070,6 +2076,34 @@ def safety_check(data: SafetyInput):
     """Clear phrases only, no model call: the writing page asks while you type."""
     return {"safety": assess_crisis(data.text[:5000], None)}
 
+# [cite:abc12345], and the other ways the model writes it: [cite:id=...], [id=...].
+_CITE_TAG = r"\[(?:cite|id)\s*[:=][^\]]+\]"
+
+
+def _right_links(reply: str, entries: List[dict]) -> str:
+    """Point a source tag at the entry its sentence is about. A small model
+    sometimes copies the tag of the entry next to it; that shows when the tagged
+    entry shares no word with the sentences around the tag and another does."""
+    words = {e["id"]: set(re.findall(r"[a-z]{4,}|\d[\d,.]*\d", (e.get("text") or "").lower())) - STOPWORDS
+             for e in entries}
+
+    def shared(entry_id: str, sentence: str) -> int:
+        return len(words[entry_id] & set(re.findall(r"[a-z]{4,}|\d[\d,.]*\d", sentence.lower())))
+
+    def fix(m: "re.Match") -> str:
+        tagged = [i for i in words if i[:8] in m.group(0).lower()]
+        strip = lambda t: re.sub(_CITE_TAG, " ", t, flags=re.IGNORECASE)
+        before = [t for t in re.split(r"(?<=[.!?])\s+", strip(reply[:m.start()]).strip()) if t]
+        after = [t for t in re.split(r"(?<=[.!?])\s+", strip(reply[m.end():]).strip(" .,")) if t]
+        near = (before[-1:] + after[:1]) or [""]
+        if len(tagged) != 1 or any(shared(tagged[0], t) for t in near):
+            return m.group(0)
+        ranked = sorted(((shared(i, near[0]), i) for i in words), reverse=True)
+        clear = ranked[0][0] >= 2 and (len(ranked) < 2 or ranked[0][0] > ranked[1][0])
+        return f"[cite:{ranked[0][1][:8]}]" if clear else m.group(0)
+    return re.sub(_CITE_TAG, fix, reply, flags=re.IGNORECASE)
+
+
 def extract_citations(reply: str, relevant: List[dict]) -> List[dict]:
     """Parse [cite:XXXX] short-ids and resolve back to full entries.
 
@@ -2080,7 +2114,7 @@ def extract_citations(reply: str, relevant: List[dict]) -> List[dict]:
     """
     # Find any cite token, then pull every 4–36 char alnum/hyphen id from inside it.
     short_ids: set = set()
-    for blob in re.findall(r"\[cite:[^\]]+\]", reply, flags=re.IGNORECASE):
+    for blob in re.findall(_CITE_TAG, reply, flags=re.IGNORECASE):
         for m in re.findall(r"[a-f0-9\-]{4,36}", blob, flags=re.IGNORECASE):
             short_ids.add(m.lower())
     cites = []
@@ -2319,7 +2353,7 @@ def clean_reply(reply: str) -> str:
     the "reference codes" you saw in the chat were leftover tokens.
     """
     out = reply or ""
-    cite_token = r"\[cite:[^\]]+\]"  # everything from [cite: to the closing ]
+    cite_token = _CITE_TAG
     # 1. Strip cite tokens that sit alone inside their own parens/brackets.
     out = re.sub(rf"\s*[\(\[]\s*{cite_token}\s*[\)\]]", "", out, flags=re.IGNORECASE)
     # 2. Strip cite tokens that follow a comma inside a list.
@@ -2363,56 +2397,252 @@ def _chat_memory_for_mode(msg: str, mode: str) -> Dict[str, List[dict]]:
 # The endpoint streams JSONL events so the UI can show "agent working" steps.
 # ---------------------------------------------------------------------------
 
-# --- tools -----------------------------------------------------------------
+# --- days and periods --------------------------------------------------------
+#
+# The model doesn't know what day it is. So prompts say so, every entry it reads
+# says how long ago it was written, and "yesterday", "on Monday" or "last month"
+# in a message is worked out here, never by the model.
 
-def tool_search_entries(query: str, k: int = 5) -> List[dict]:
+_MONTH_RX = (r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
+             r"sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)")
+_MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+_WEEKDAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
+_COUNT_RX = r"(\d{1,3}|one|two|three|four|five|six|an?(?! (?:few|couple))|(?:a )?few|(?:a )?couple(?: of)?)"
+_COUNTS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
+_UNIT_DAYS = {"day": 1, "week": 7, "month": 30, "year": 365}
+
+
+def _day(day: str) -> str:
+    """A YYYY-MM-DD day the way people say it, "Sunday 13 December": from bare
+    numbers the model names the wrong weekday."""
+    try:
+        d = date.fromisoformat(day)
+    except ValueError:
+        return day
+    return f"{d:%A} {d.day} {d:%B}" + ("" if d.year == date.today().year else f" {d.year}")
+
+
+def _today_line() -> str:
+    today = date.today()
+    return (f"Today is {_day(today.isoformat())} {today.year} ({today.isoformat()}). "
+            f"Yesterday was {_day((today - timedelta(days=1)).isoformat())}.")
+
+
+def _ago(day: str) -> str:
+    """How long ago a YYYY-MM-DD day was, in words."""
+    try:
+        d = date.fromisoformat(day)
+    except ValueError:
+        return "date unknown"
+    n = (date.today() - d).days
+    if n <= 1:
+        return "today" if n == 0 else "yesterday" if n == 1 else "in the future"
+    if n < 14:
+        return f"{n} days ago"
+    if n < 60:
+        return f"{n // 7} weeks ago"
+    return f"about {round(n / 30)} months ago" if n < 700 else f"about {round(n / 365)} years ago"
+
+
+def _period_in(text: str) -> Optional[tuple]:
+    """The days a message asks about, as (first, last) YYYY-MM-DD, or None.
+    "This week" and "my last month" look back 7 and 30 days from today; "last
+    week" and "last month" are the calendar week (from Monday) and month before
+    this one. Two periods ("today and yesterday") give the span of both."""
+    t = " ".join((text or "").lower().split())
+    today = date.today()
+    found: List[tuple] = []
+
+    def has(pattern: str) -> bool:
+        return re.search(pattern, t) is not None
+
+    def back(first: int, last: int = 0) -> None:  # from `first` days ago to `last` days ago
+        found.append((today - timedelta(days=first), today - timedelta(days=max(0, last))))
+
+    def count(word: str) -> int:
+        return int(word) if word.isdigit() else _COUNTS.get(word, 2 if "couple" in word else 4)
+
+    for m in re.finditer(r"\b(\d{4})-(\d{2})-(\d{2})\b", t):
+        with contextlib.suppress(ValueError):
+            found.append((date(*map(int, m.groups())),) * 2)
+    for m in re.finditer(rf"\b{_MONTH_RX}\.? (\d{{1,2}})(?:st|nd|rd|th)?\b|"
+                         rf"\b(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? {_MONTH_RX}\b", t):
+        month, day = _MONTHS.index((m.group(1) or m.group(4))[:3]) + 1, int(m.group(2) or m.group(3))
+        with contextlib.suppress(ValueError):
+            d = date(today.year, month, day)
+            found.append((d if d <= today else date(today.year - 1, month, day),) * 2)
+    for m in re.finditer(rf"\b(?:in|during|for|of|since|last|this|early|late|mid) {_MONTH_RX}(?! \d{{1,2}}\b)(?:,? (\d{{4}}))?\b", t):
+        month = _MONTHS.index(m.group(1)[:3]) + 1
+        year = int(m.group(2)) if m.group(2) else today.year - (month > today.month)
+        with contextlib.suppress(ValueError, OverflowError):
+            first = date(year, month, 1)
+            found.append((first, (first + timedelta(days=31)).replace(day=1) - timedelta(days=1)))
+
+    if has(r"\bday before yesterday\b"):
+        back(2, 2)
+    elif has(r"\b(?:yesterday|last night)\b"):
+        back(1, 1)
+    if has(r"\b(?:today|tonight|this (?:morning|afternoon|evening))\b"):
+        back(0)
+    for m in re.finditer(rf"\b{_COUNT_RX} (day|week|month|year)s? ago\b", t):
+        unit, vague = _UNIT_DAYS[m.group(2)], "few" in m.group(1) or "couple" in m.group(1)
+        middle, slack = count(m.group(1)) * unit, unit // 3 + (2 * unit if vague else 0)
+        back(middle + slack, middle - slack)
+    for m in re.finditer(rf"\b(?:last|past) {_COUNT_RX} (day|week|month|year)s?\b", t):
+        back(count(m.group(1)) * _UNIT_DAYS[m.group(2)] - 1)
+    for i, name in enumerate(_WEEKDAYS):  # the last one before today
+        if has(rf"\b{name}\b"):
+            n = (today.weekday() - i) % 7 or 7
+            back(n, n)
+    if has(r"\bweekend\b"):
+        saturday = (today.weekday() - 5) % 7 + (7 if today.weekday() >= 5 and has(r"\blast weekend\b") else 0)
+        back(saturday, saturday - 1)
+    for unit, days in (("week", 7), ("month", 30), ("year", 365)):
+        if unit == "year" and has(r"\bthis year\b"):
+            found.append((today.replace(month=1, day=1), today))
+        elif has(rf"\b(?:this|past|my|the last|my last) {unit}\b"):
+            back(days - 1)
+        if has(rf"(?<!\bthe )(?<!\bmy )\blast {unit}\b"):
+            if unit == "week":
+                back(today.weekday() + 7, today.weekday() + 1)
+            else:
+                end = today.replace(day=1) if unit == "month" else today.replace(month=1, day=1)
+                end -= timedelta(days=1)
+                found.append((end.replace(day=1) if unit == "month" else end.replace(month=1, day=1), end))
+    if has(r"\b(?:lately|recently|these days)\b"):
+        back(13)
+    if not found:
+        return None
+    first, last = min(f for f, _ in found), max(l for _, l in found)
+    return first.isoformat(), (today if has(r"\bsince\b") else last).isoformat()
+
+
+def _apply_period(tool: str, args: dict, period: Optional[tuple]) -> dict:
+    """A lookup limited to the days the message asks about."""
+    if not period:
+        return args
+    if tool == "get_entry":
+        is_id = re.fullmatch(r"[0-9a-f]{8}[0-9a-f-]*", str(args.get("ref", "")).strip().lower())
+        return args if is_id else {"ref": period[0] if period[0] == period[1] else " to ".join(period)}
+    return {**{k: v for k, v in args.items() if k not in ("period", "period_days")},
+            "start": period[0], "end": period[1]}
+
+
+def _spread(items: list, n: int) -> list:
+    """At most n of them, evenly spread from first to last."""
+    if len(items) <= n:
+        return items
+    return [items[round(i * (len(items) - 1) / (n - 1))] for i in range(n)]
+
+
+def _within(entries: List[dict], start: str, end: str) -> List[dict]:
+    """Entries written from `start` to `end`, both included, oldest first."""
+    return sorted((e for e in entries if start <= (e.get("timestamp") or "")[:10] <= end),
+                  key=lambda e: e.get("timestamp", ""))
+
+
+# --- tools -----------------------------------------------------------------
+#
+# Tools that find entries hand on the entries' own words. The reply used to be
+# written from one-line summaries, so anything the summary left out ("Sam is
+# moving to Lisbon") was "not in your journal", or was made up.
+
+CHAT_ENTRY_CHARS = 700  # how much of one entry the reply model reads
+
+
+def _excerpt(entry: dict, query: str = "", qvec: Optional[List[float]] = None) -> str:
+    """What the reply model reads of an entry: all of a short one; of a long
+    one, the parts closest to the question, in the order they were written."""
+    text = (entry.get("text") or "").strip()
+    if len(text) <= CHAT_ENTRY_CHARS:
+        return text
+    stored = {c.get("text"): c.get("embedding") for c in entry.get("chunks") or []
+              if c.get("embedding_version") == EMBED_VERSION}
+    parts = [piece for part in _chunk_text(text)  # one long run of words is split too
+             for piece in ([part] if len(part) <= CHAT_ENTRY_CHARS else textwrap.wrap(part, CHUNK_TARGET_LEN))]
+    words = tokenize(query)
+
+    def closeness(i: int) -> tuple:
+        vec = stored.get(parts[i])
+        return (cosine_similarity(qvec, vec) if qvec and vec else 0.0,
+                sum(parts[i].lower().count(w) for w in words), -i)
+
+    keep: List[int] = []
+    for i in sorted(range(len(parts)), key=closeness, reverse=True):
+        if keep and sum(len(parts[j]) for j in keep) + len(parts[i]) > CHAT_ENTRY_CHARS:
+            break
+        keep.append(i)
+    out = ""
+    for i in sorted(keep):
+        out += ("" if not out else " " if i - 1 in keep else " … ") + parts[i]
+    return _truncate(("… " if 0 not in keep else "") + out, CHAT_ENTRY_CHARS + 200)
+
+
+def _entry_ref(e: dict, text: str) -> dict:
+    """An entry as the tools hand it on: what its source link needs, and the
+    text the reply model reads."""
+    return {"id": e["id"][:8], "full_id": e["id"], "date": (e.get("timestamp") or "")[:10],
+            "emotion": e.get("emotion", "neutral"),
+            "feeling": f"{e.get('emotion', '?')} {e.get('intensity', '?')}/10" if _has_reading(e) else "not read yet",
+            "strength": e.get("intensity") or 0 if _has_reading(e) else 0,
+            "title": e.get("title") or e.get("summary") or "", "text": text}
+
+
+def tool_search_entries(query: str, k: int = 5, start: str = "", end: str = "") -> List[dict]:
+    """The entries closest to the query. When the message names a time, entries
+    from those days come first, then the closest from other days: "leaving in
+    March" may have been written in December."""
     entries = load_file(JOURNAL_FILE)
     if backfill_entry_embeddings(entries):
         _save_embeddings(JOURNAL_FILE, entries)
-    hits = retrieve_similar(query, entries, k=k)
-    if not hits:
-        hits = retrieve_relevant(entries, query, k=k)
-    return [
-        {
-            "id": e["id"][:8],
-            "full_id": e["id"],
-            "date": (e.get("timestamp") or "")[:10],
-            "emotion": e.get("emotion", "neutral"),
-            "title": e.get("title") or e.get("summary") or "",
-            "summary": (e.get("summary") or e.get("text", ""))[:240],
-            "tags": e.get("tags", []),
-        }
-        for e in hits
-    ]
+    qvec = embed(query)
+    k = max(1, min(k, 8))
+
+    def closest(items: List[dict], n: int) -> List[dict]:
+        return (retrieve_similar(query, items, k=n, qvec=qvec) if qvec else []) or \
+            retrieve_relevant(items, query, k=n)[:n]
+
+    if start:
+        inside = _within(entries, start, end)
+        ids = {e["id"] for e in inside}
+        hits = inside if len(inside) <= k else closest(inside, k)
+        hits = hits + closest([e for e in entries if e["id"] not in ids], 3)
+    else:
+        hits = closest(entries, k)
+    return [_entry_ref(e, _excerpt(e, query, qvec)) for e in hits]
 
 
-def tool_get_entry(ref: str) -> Optional[dict]:
-    """Fetch one entry by id-prefix or by date (YYYY-MM-DD)."""
+def tool_get_entry(ref: str) -> List[dict]:
+    """One entry by id, or everything written on a day: a date, "yesterday",
+    "last Monday"."""
+    ref = (ref or "").strip()
     if not ref:
-        return None
+        return []
     entries = load_file(JOURNAL_FILE)
-    ref = ref.strip()
-    for e in entries:
-        if e["id"].startswith(ref) or e["id"][:8] == ref:
-            return _strip_embedding(e)
-    for e in entries:
-        if (e.get("timestamp") or "").startswith(ref):
-            return _strip_embedding(e)
-    return None
+    found = [e for e in entries if e["id"].startswith(ref.lower())] if len(ref) >= 8 else []
+    if not found:
+        period = _period_in(ref)
+        found = _within(entries, *period) if period else []
+    return [_entry_ref(e, _truncate(e.get("text", ""), 2 * CHAT_ENTRY_CHARS)) for e in _spread(found, 8)]
 
 
-def tool_list_themes(period_days: int = 30) -> dict:
-    entries = load_file(JOURNAL_FILE)
-    cutoff = datetime.now() - timedelta(days=max(1, period_days))
-    period = [e for e in entries
-              if _safe_dt(e.get("timestamp")) and _safe_dt(e["timestamp"]) >= cutoff]
+def _days_back(days: int) -> tuple:
+    """The last `days` days, today included, as (first, last) YYYY-MM-DD."""
+    today = date.today()
+    return (today - timedelta(days=max(1, days) - 1)).isoformat(), today.isoformat()
+
+
+def tool_list_themes(period_days: int = 30, start: str = "", end: str = "") -> dict:
+    if not start:
+        start, end = _days_back(period_days)
+    period = _within(load_file(JOURNAL_FILE), start, end)
     tags, emotions, themes = Counter(), Counter(), Counter()
     for e in period:
         for t in e.get("tags", []): tags[t] += 1
         if _has_reading(e): emotions[e.get("emotion", "neutral")] += 1
         for th in e.get("themes", []): themes[th] += 1
     return {
-        "period_days": period_days,
+        "start": start, "end": end,
         "entry_count": len(period),
         "top_tags": tags.most_common(10),
         "top_emotions": emotions.most_common(),
@@ -2420,49 +2650,45 @@ def tool_list_themes(period_days: int = 30) -> dict:
     }
 
 
-def tool_period_summary(period: str = "week") -> dict:
-    days = 7 if period == "week" else 30
-    entries = load_file(JOURNAL_FILE)
-    cutoff = datetime.now() - timedelta(days=days)
-    period_entries = [e for e in entries
-                      if _safe_dt(e.get("timestamp")) and _safe_dt(e["timestamp"]) >= cutoff]
-    total = len(period_entries)
-    intensities = [e.get("intensity") for e in period_entries
+PERIOD_SUMMARY_ENTRIES = 12  # at most this many are read; a busy month is thinned evenly
+
+
+def tool_period_summary(period: str = "week", start: str = "", end: str = "") -> dict:
+    if not start:
+        start, end = _days_back(7 if period == "week" else 30)
+    found = _within(load_file(JOURNAL_FILE), start, end)
+    intensities = [e.get("intensity") for e in found
                    if isinstance(e.get("intensity"), (int, float)) and _has_reading(e)]
-    avg_intensity = round(sum(intensities) / len(intensities), 2) if intensities else None
     return {
-        "period": period,
-        "days": days,
-        "entry_count": total,
-        "avg_intensity": avg_intensity,
-        "summaries": [
-            {
-                "id": e["id"][:8],
-                "date": (e.get("timestamp") or "")[:10],
-                "emotion": e.get("emotion", "?"),
-                "intensity": e.get("intensity"),
-                "summary": e.get("summary") or (e.get("text", "")[:140]),
-            }
-            for e in sorted(period_entries, key=lambda x: x.get("timestamp", ""))[-15:]
-        ],
+        "start": start, "end": end,
+        "entry_count": len(found),
+        "avg_intensity": round(sum(intensities) / len(intensities), 2) if intensities else None,
+        "entries": [_entry_ref(e, _excerpt(e)) for e in _spread(found, PERIOD_SUMMARY_ENTRIES)],
     }
 
 
-def tool_emotion_extremes(emotion: str = "positive", k: int = 5) -> List[dict]:
+# What the planner may call the two ends of the scale.
+_BRIGHTEST = {"positive", "best", "happiest", "happy_day", "high", "up", "good"}
+_HEAVIEST = {"negative", "worst", "hardest", "saddest", "low", "down", "bad"}
+
+
+def tool_emotion_extremes(emotion: str = "positive", k: int = 5, start: str = "", end: str = "") -> List[dict]:
     """Return the top-k entries scored by (emotion polarity × intensity).
 
     `emotion` can be:
       - "positive" / "best" / "happiest" — finds the most positive entries
       - "negative" / "worst" / "hardest" / "saddest" — finds the most negative
       - one of the specific emotion names (e.g. "anxious", "proud") —
-        returns entries with that exact emotion, ranked by intensity
+returns entries with that exact emotion, ranked by intensity
+
+    `start` and `end` (YYYY-MM-DD) limit it to those days.
     """
     entries = [e for e in load_file(JOURNAL_FILE) if _has_reading(e)]
+    if start:
+        entries = _within(entries, start, end)
     if not entries:
         return []
     label = (emotion or "").strip().lower()
-    positive_aliases = {"positive", "best", "happiest", "happy_day", "high", "up", "good"}
-    negative_aliases = {"negative", "worst", "hardest", "saddest", "low", "down", "bad"}
 
     def _score(e):
         try:
@@ -2472,11 +2698,11 @@ def tool_emotion_extremes(emotion: str = "positive", k: int = 5) -> List[dict]:
         pol = EMOTION_POLARITY.get((e.get("emotion") or "neutral").lower(), 0.0)
         return pol * inten
 
-    if label in positive_aliases:
+    if label in _BRIGHTEST:
         candidates = [(_score(e), e) for e in entries]
         candidates = [c for c in candidates if c[0] > 0]
         candidates.sort(key=lambda x: -x[0])
-    elif label in negative_aliases:
+    elif label in _HEAVIEST:
         candidates = [(_score(e), e) for e in entries]
         candidates = [c for c in candidates if c[0] < 0]
         candidates.sort(key=lambda x: x[0])  # most negative first
@@ -2486,20 +2712,7 @@ def tool_emotion_extremes(emotion: str = "positive", k: int = 5) -> List[dict]:
         match.sort(key=lambda e: -float(e.get("intensity") or 0))
         candidates = [(_score(e), e) for e in match]
 
-    out = []
-    for s, e in candidates[: max(1, min(k, 20))]:
-        out.append({
-            "id": e["id"][:8],
-            "full_id": e["id"],
-            "date": (e.get("timestamp") or "")[:10],
-            "emotion": e.get("emotion", "neutral"),
-            "intensity": e.get("intensity"),
-            "title": e.get("title") or e.get("summary") or "",
-            "summary": (e.get("summary") or e.get("text", ""))[:220],
-            "tags": e.get("tags", []),
-            "score": round(s, 2),
-        })
-    return out
+    return [_entry_ref(e, _excerpt(e)) for _, e in candidates[: max(1, min(k, 8))]]
 
 
 TOOLS = {
@@ -2515,20 +2728,18 @@ def run_tool(name: str, args: dict) -> Any:
     fn = TOOLS.get(name)
     if not fn:
         return {"error": f"unknown tool: {name}"}
+    days = {"start": args["start"], "end": args["end"]} if args.get("start") and args.get("end") else {}
     try:
         if name == "search_entries":
-            return fn(str(args.get("query", "")), int(args.get("k", 5) or 5))
+            return fn(str(args.get("query", "")), int(args.get("k", 5) or 5), **days)
         if name == "get_entry":
             return fn(str(args.get("ref", "")))
         if name == "list_themes":
-            return fn(int(args.get("period_days", 30) or 30))
+            return fn(int(args.get("period_days", 30) or 30), **days)
         if name == "period_summary":
-            p = str(args.get("period", "week")).lower()
-            if p not in ("week", "month"):
-                p = "week"
-            return fn(p)
+            return fn("month" if str(args.get("period", "week")).lower() == "month" else "week", **days)
         if name == "emotion_extremes":
-            return fn(str(args.get("emotion", "positive")), int(args.get("k", 5) or 5))
+            return fn(str(args.get("emotion", "positive")), int(args.get("k", 5) or 5), **days)
     except Exception as e:
         return {"error": str(e)}
     return None
@@ -2594,6 +2805,14 @@ def rule_plan(message: str) -> Optional[dict]:
     return None
 
 
+# A question about the person's own life: "When did I last see Mom?", but not
+# "What should I cook?" or "How do I boil an egg?".
+_OWN_LIFE_RX = re.compile(
+    r"^\s*(?:(?:so|and|but|ok|okay|hey|well),? )?"
+    r"(?:what|when|where|who|which|how(?! (?:do|to)\b)|why|did|do|does|have|has|had|was|were|am|is|are)\b"
+    r"(?!.*\b(?:should|can|could|would) (?:i|we)\b).*\b(?:i|me|my|mine|we|our)\b", re.I | re.S)
+
+
 def plan_tools(message: str) -> dict:
     """Planner: returns {thinking, tools, ask_back}.
 
@@ -2614,11 +2833,12 @@ def plan_tools(message: str) -> dict:
         "You are an agent planner for a personal journal app. "
         "Output strict JSON only — no prose, no markdown fences."
     )
-    prompt = f"""User message: \"\"\"{message}\"\"\"
+    prompt = f"""{_today_line()}
+User message: \"\"\"{message}\"\"\"
 
 Available tools:
 - search_entries(query: str, k: int=5) — semantic + keyword search across the journal. Default for "tell me about X / when did I write about Y / find entries about Z".
-- get_entry(ref: str) — fetch one entry by 8-char id or by date (YYYY-MM-DD). Only when they reference a specific id or exact date.
+- get_entry(ref: str) — everything written on one day, or one entry by its 8-char id. ref is the day as they said it ("yesterday", "last Monday", "2026-11-02").
 - list_themes(period_days: int=30) — top tags, emotions, and themes across the period. For "what themes / topics / patterns / recurring things do I write about".
 - period_summary(period: "week"|"month") — entry counts + avg intensity + recent summaries. For "how was my week / month / how have I been lately".
 - emotion_extremes(emotion: str, k: int=5) — entries scored by (emotion polarity × intensity). For "happiest / hardest / saddest / best / worst day" or "when was I most X". Use emotion="positive" for happiest/best, "negative" for hardest/saddest/worst, or a specific feeling like "anxious".
@@ -2630,12 +2850,14 @@ Routing rules (pick the SIMPLEST plan that answers it):
 - "happiest / hardest / saddest / best / worst day" → emotion_extremes (one call).
 - "when did I feel X / when was I most X / am I usually X" → emotion_extremes with emotion=X.
 - "how was my [week|month]" / "lately" / "this period" → period_summary.
+- "what did I do / write / say yesterday / on Monday / on a date" → get_entry with that day.
 - Anything mentioning a person, feeling, topic, place, or time without matching above → search_entries.
 
 Anti-patterns:
 - DO NOT pick 3 tools when 1 will answer. Over-retrieval makes the answer worse.
 - DO NOT use ask_back unless the message is genuinely impossible to act on (a bare "yes" with no context, an unparseable fragment). Plain questions are NEVER ask_back.
-- Never invent ids or dates. If you'd need one, use search_entries instead.
+- Never invent ids. If you'd need one, use search_entries instead.
+- Leave days and periods out of the search query: every lookup is already limited to the time they name.
 
 Respond with this JSON shape exactly (no prose, no fences):
 {schema_hint}
@@ -2655,6 +2877,10 @@ Respond with this JSON shape exactly (no prose, no fences):
     ask_back = str(obj.get("ask_back") or "").strip()
     if ask_back.lower().strip(".") in ("null", "none", "n/a", "no", "false"):
         ask_back = ""
+    if not tools_out and not ask_back and _OWN_LIFE_RX.match(message):
+        # No lookup planned for a question about their own life: without one
+        # the reply could only guess.
+        tools_out = [{"name": "search_entries", "args": {"query": message[:200], "k": 5}}]
     return {
         "thinking": str(obj.get("thinking", "")).strip()[:240],
         "tools": tools_out,
@@ -2682,8 +2908,8 @@ def _summarize_tool_result(name: str, result: Any) -> str:
         return f"error: {result['error']}"
     if name == "search_entries" and isinstance(result, list):
         return f"{len(result)} matching entries"
-    if name == "get_entry" and isinstance(result, dict):
-        return f"{(result.get('timestamp') or '')[:10]} · {result.get('emotion', '?')}"
+    if name == "get_entry" and isinstance(result, list):
+        return f"{len(result)} {'entry' if len(result) == 1 else 'entries'}" if result else "nothing written then"
     if name == "list_themes" and isinstance(result, dict):
         tags = result.get("top_tags", [])[:3]
         tag_s = ", ".join(t[0] for t in tags) or "—"
@@ -2695,46 +2921,103 @@ def _summarize_tool_result(name: str, result: Any) -> str:
         if not result:
             return "no matching entries"
         top = result[0]
-        return f"{len(result)} entries · top: {top.get('date','?')} ({top.get('emotion','?')}/{top.get('intensity','?')})"
+        return f"{len(result)} entries · top: {top['date']} ({top['feeling']})"
     return "ok"
 
 
-def build_agent_prompt(message: str, observations: List[dict],
-                        prior_turn: Optional[dict] = None) -> str:
-    """Assemble the drafter prompt from the user's message + tool observations."""
-    lines: List[str] = []
+# The chat model reads 4,096 tokens at most, the rules and its reply included.
+# Anything over that is cut from the front without a word, rules first, so what
+# the journal adds is kept to this many.
+CHAT_BACKGROUND_TOKENS = 1900
+
+
+def _tokens(text: str) -> float:
+    """A rough count on the safe side: 3 characters a token in English, one
+    token a character in other scripts."""
+    return sum(1 / 3 if ch.isascii() else 1.0 for ch in text)
+
+
+def _cut(text: str, tokens: float) -> str:
+    used = 0.0
+    for i, ch in enumerate(text):
+        used += _tokens(ch)
+        if used > tokens:
+            return text[:i].rstrip() + "…"
+    return text
+
+
+def _span(start: str, end: str) -> str:
+    if not start:
+        return ""
+    return f" on {_day(start)} ({_ago(start)})" if start == end else f" from {_day(start)} to {_day(end)}"
+
+
+def _found_text(tool: str, args: dict, res: Any) -> List[tuple]:
+    """One lookup as [(heading, entries)]. Finding nothing is said outright, so
+    the reply doesn't fill the gap."""
+    span = _span(args.get("start", ""), args.get("end", ""))
+    if tool == "search_entries" and isinstance(res, list):
+        if not span:
+            return [(f'Closest to "{args.get("query", "")}":' if res else "No entry matches.", res)]
+        inside = [e for e in res if args["start"] <= e["date"] <= args["end"]]
+        others = [e for e in res if e not in inside]
+        return [(f"Written{span}:" if inside else f"Nothing was written{span}.", inside)] + \
+               ([("Closest from other days:", others)] if others else [])
+    if tool == "get_entry" and isinstance(res, list):
+        day = _span(*(_period_in(str(args.get("ref", ""))) or ("", "")))
+        return [(f"Written{day}:" if res else f"Nothing was written{day}." if day else "No such entry.", res)]
+    if tool == "emotion_extremes" and isinstance(res, list):
+        feeling = str(args.get("emotion", "")).lower()
+        kind = "brightest" if feeling in _BRIGHTEST else "heaviest" if feeling in _HEAVIEST else f"most {feeling}"
+        return [(f"The {kind} entries{span}, strongest first:" if res else f"Nothing that fits was written{span}.", res)]
+    if tool == "period_summary" and isinstance(res, dict) and "entry_count" in res:
+        span, n, shown = _span(res["start"], res["end"]), res["entry_count"], res["entries"]
+        some = f" ({len(shown)} of them, evenly spread, are below)" if len(shown) < n else ""
+        strongest = sorted((e for e in shown if e["strength"]), key=lambda e: -e["strength"])[:3]
+        felt = "; ".join(f"{e['feeling']} on {_day(e['date'])}" for e in strongest) or "none read yet"
+        return [(f"{n} entries{span}{some}. Felt most strongly: {felt}. Say how those days went, not only the quiet ones:"
+                 if n else f"Nothing was written{span}.", shown)]
+    if tool == "list_themes" and isinstance(res, dict) and "entry_count" in res:
+        def listed(key: str) -> str:
+            return ", ".join(f"{name} ({n})" for name, n in res[key]) or "none"
+        return [(f"{res['entry_count']} entries{_span(res['start'], res['end'])}, with how often each came up. "
+                 f"Topics: {listed('top_tags')}. Feelings: {listed('top_emotions')}. Themes: {listed('top_themes')}.", [])]
+    return [("That lookup failed.", [])]
+
+
+def _background(observations: List[dict]) -> str:
+    """What the lookups found, for the reply model: each entry once, in the
+    person's own words, all cut evenly if they would not fit."""
+    blocks, seen = [], set()
     for o in observations:
-        name = o["tool"]; args = o.get("args", {}); res = o.get("result")
-        lines.append(f"--- {name}({_args_label(args)}) ---")
-        if name == "search_entries" and isinstance(res, list):
-            for e in res:
-                lines.append(
-                    f"[id={e.get('id','')} | {e.get('date','')} | "
-                    f"emotion={e.get('emotion','?')} | tags={','.join(e.get('tags', []))}]"
-                )
-                lines.append(_truncate(e.get("summary") or e.get("title", ""), 240))
-        elif name == "emotion_extremes" and isinstance(res, list):
-            for e in res:
-                lines.append(
-                    f"[id={e.get('id','')} | {e.get('date','')} | "
-                    f"emotion={e.get('emotion','?')}/{e.get('intensity','?')} | "
-                    f"score={e.get('score')} | tags={','.join(e.get('tags', []))}]"
-                )
-                lines.append(_truncate(e.get("summary") or e.get("title", ""), 240))
-        elif name == "get_entry" and isinstance(res, dict):
-            lines.append(
-                f"[id={(res.get('id') or '')[:8]} | "
-                f"{(res.get('timestamp') or '')[:10]} | "
-                f"emotion={res.get('emotion','?')}]"
-            )
-            lines.append(_truncate(res.get("text", ""), 600))
-        elif isinstance(res, (dict, list)):
-            try:
-                lines.append(_truncate(json.dumps(res), 600))
-            except Exception:
-                lines.append(str(res)[:600])
-        lines.append("")
-    obs_block = "\n".join(lines).strip() or "(no tool results — answer from what you already know about the user from context)"
+        for heading, entries in _found_text(o["tool"], o.get("args") or {}, o.get("result")):
+            new = [e for e in entries if e["full_id"] not in seen]
+            seen.update(e["full_id"] for e in new)
+            blocks.append((heading, [(f"[cite:{e['id']}] {_day(e['date'])}, {_ago(e['date'])}, {e['feeling']}", e["text"])
+                                     for e in new]))
+    fixed = sum(_tokens(heading) + sum(_tokens(head) for head, _ in entries) for heading, entries in blocks)
+    each = max(40.0, (CHAT_BACKGROUND_TOKENS - fixed) / max(1, len(seen)))
+    return "\n\n".join("\n".join([heading] + [f"{head}\n{_cut(text, each)}" for head, text in entries])
+                       for heading, entries in blocks)
+
+
+_REPLY_RULES = "Now reply. RULES:"
+# For "What did I do yesterday?" and "Who did I see this week?". Squeezed into two
+# sentences, the entries got mixed up ("You sold his scooter", when Dad did) and
+# half of them left out. Last in the prompt, where a small model listens best.
+_DAY_RULE = ("This time go through every entry above in order, 3 to 6 short sentences. Say who did each thing: "
+             'where an entry says "I" or "we", write "you"; anyone else keeps their name.')
+
+
+def build_agent_prompt(message: str, observations: Optional[List[dict]],
+                        prior_turn: Optional[dict] = None) -> str:
+    """Assemble the drafter prompt from the user's message + tool observations.
+    None means the journal was searched and no entry answers the message."""
+    if observations is None:
+        obs_block = ("(Their journal was searched, and no entry found says this. If they asked about their own life, "
+                     "tell them in one line that you don't see it in their entries, and stop there.)")
+    else:
+        obs_block = _background(observations) or "(nothing from the journal was looked up for this message)"
 
     # When the message is a follow-up ('but why', 'tell me more'), the
     # drafter needs the previous turn to resolve references like 'that'.
@@ -2751,28 +3034,114 @@ def build_agent_prompt(message: str, observations: List[dict],
             )
 
     return (
-        "=== Background (what I happen to know about this person from their journal) ===\n"
+        "=== Background (from their journal, in their own words) ===\n"
         f"{obs_block}\n\n"
         f"{prior_block}"
         "=== Their current message ===\n"
         f"{message}\n\n"
-        "Now reply. RULES:\n"
+        + _REPLY_RULES + "\n"
         "1. ANSWER THE MESSAGE THEY ACTUALLY SENT. That's the only job. If you're tempted to add 'context' or 'background', stop — it doesn't help.\n"
         "2. Background ≠ things to mention. Most of it is irrelevant to most messages. "
         "Cite an entry ONLY when that specific entry directly answers part of their question. "
         "Plain questions like 'how are you' / 'what should I do' / 'tell me a joke' / 'help me write X' get ZERO citations.\n"
-        "3. If the background is empty or nothing matches, just answer from common sense — DO NOT say 'I don't have entries about that' or apologise. Just answer.\n"
+        "3. Everything you say about THEIR life must be in the background above. If they ask something about their life and the answer isn't there, "
+        "say so in one plain line, like \"I don't see that in your entries\". NEVER guess or make up people, places, dates, amounts or events. "
+        "Something similar is not the answer: an amount, date or name belongs only to the thing it was written about. "
+        "Anything that isn't about their life (advice, ideas, jokes, facts) you just answer.\n"
         "4. Voice: talk like a real friend in a chat. Contractions, fragments, 'yeah', 'honestly', occasional swearing if they swear. "
         "Banned: 'Based on your entries', 'It seems', 'It sounds like', 'I notice', 'I want to acknowledge', 'I'm hearing', 'That's a great question'. "
         "Never use them, in any form.\n"
         "5. Length matches the message. One-liner question → one-liner reply. Quick check-in → 1–2 sentences. "
         "Real question → 2–4 sentences. 5+ ONLY if they explicitly asked for depth or a list.\n"
-        "6. If you cite, use [cite:id] with the 8-char id shown above. One or two MAX, never a parade.\n"
+        "6. If you cite, copy that entry's [cite:...] tag exactly, right after the sentence it supports. One or two MAX, never a parade.\n"
         "7. Don't 'connect dots' the user didn't ask you to connect. Don't read their entries back at them. Don't psychoanalyse uninvited.\n"
         "8. Follow-up turns ('but why', 'tell me more', 'and that?'): build on the previous reply directly. Do NOT ask 'what do you mean' or restate what you just said.\n"
         "9. If the message is hostile, weird, or clearly off-topic (testing you, joking, venting), match the register honestly — short, real, not preachy.\n\n"
-        "Innerbloom:"
+        + (_DAY_RULE + "\n\n" if any(o.get("those_days") or (o["tool"] == "get_entry" and o.get("result"))
+                                     for o in observations or []) else "")
+        + "Innerbloom:"
     )
+
+
+# --- is the answer really there? -------------------------------------------
+#
+# A small model takes something similar for the answer: asked about the rent, it
+# gives the deposit the landlord is returning. No wording in the reply's rules
+# stopped that, and a check inside the same long prompt changed its mind with
+# every change of format. Asked about one entry at a time, with nothing else
+# around it, it was right in 31 of 31 cases. So a question of fact is put to each
+# entry found, closest first, until one answers it. When none does, the reply is
+# written without the entries: what the model can't see, it can't pass off as
+# the answer.
+
+# Who, what, when, where, how much. Not "Who did I see this month?": its answer is
+# a list drawn from many entries. Not a yes-or-no question either ("Was I wrong to
+# shout at him?", "Is Mom upset with me?"): those ask for more than a line in an
+# entry, and deserve better than "I don't see that".
+_FACT_RX = re.compile(
+    r"^\W*(?:(?:so|and|but|ok|okay|hey|well),? )?(?!who (?:did|do|have) (?:i|we)\b)"
+    r"(?:when|where|who|whose|which|how (?:much|many|long|often|old|far)|"
+    r"what(?:['’]s)?(?! (?:am|do|have|should|can|could|would|if|about|makes?|keeps?)\b))\b"
+    r"(?!.*\b(?:should|can|could|would) (?:i|we)\b)", re.I | re.S)
+# A question about feelings or meaning has no one sentence that answers it.
+_REFLECTIVE_RX = re.compile(
+    r"\b(?:feel\w*|felt|bother\w*|wrong|upset|learn\w*|matter\w*|want\w*|need\w*|afraid|scared|fear\w*|avoid\w*|chang\w*|"
+    r"pattern\w*|mean\w*|think|thought|better|worse|fault|love\w*|hate\w*|trust|worth|stuck|mood|stress\w*|hurt\w*|miss(?:ing)?|"
+    + "|".join(EMOTIONS) + r")\b", re.I)
+
+# Words that name no subject: "What did I do on Sunday?" asks only about a time,
+# and then whatever was written that day is the answer.
+_NO_SUBJECT = set(_WEEKDAYS) | set(
+    "what who which last past weekend morning afternoon evening night write wrote written happen happened entry entries "
+    "january february march april may june july august september october november december".split())
+
+
+def _asks_a_fact(message: str) -> bool:
+    return (bool(_FACT_RX.match(message)) and not _REFLECTIVE_RX.search(message)
+            and any(w not in _NO_SUBJECT for w in tokenize(message)))
+
+
+_CHECK_PROMPT = """Question: "{question}"
+Journal: "{entry}"
+
+Can the question be answered from the journal text alone, without guessing? Write two lines:
+BECAUSE: one short reason
+ANSWER: yes or no"""
+
+
+def check_answer(message: str, found: List[dict]) -> tuple:
+    """Which of the entries found answers a question of fact: ("yes", its id),
+    ("no", "") when none does, or ("", "") when that isn't known.
+
+    The small local model is asked about one entry at a time. Gemini (the public
+    demo) is asked about all of them at once: it can keep them apart, and five
+    calls a question would use up a visitor's allowance."""
+    unsure = False
+    for part in ([found] if PROVIDER == "gemini" and found else [[e] for e in found]):
+        text = "\n\n".join(e["text"] for e in part)
+        raw = call_llama(_CHECK_PROMPT.format(question=message[:300], entry=text), temperature=0.0, timeout=60)
+        m = None if _ai_failed(raw) else re.search(r"ANSWER\W*(yes|no)\b", raw, re.I)
+        if m and m.group(1).lower() == "yes":
+            return ("yes", part[0]["full_id"]) if len(part) == 1 else ("", "")  # one of these, not known which
+        unsure = unsure or not m
+    return ("", "") if unsure or not found else ("no", "")
+
+
+def checked_prompt(message: str, observations: List[dict], prior_turn: Optional[dict] = None,
+                   asked: str = "") -> tuple:
+    """The reply prompt for a question of fact, after the check: (prompt, what
+    the check found, the id of the entry with the answer). `asked` is a follow-up
+    in full: "And who bought it?" means nothing without the question before it."""
+    found = {e["full_id"]: e for o in observations if o["tool"] == "search_entries" and isinstance(o.get("result"), list)
+             for e in o["result"]}
+    verdict, source = check_answer(asked or message, list(found.values()))
+    if verdict == "no":
+        return build_agent_prompt(message, None, prior_turn), verdict, source
+    prompt = build_agent_prompt(message, observations, prior_turn)
+    if verdict == "yes":
+        prompt = prompt.removesuffix("Innerbloom:") + (
+            f"CHECKED: the answer is in the entry [cite:{source[:8]}]. Answer from that one.\n\nInnerbloom:")
+    return prompt, verdict, source
 
 
 # --- agent endpoint --------------------------------------------------------
@@ -2814,7 +3183,7 @@ def chat_agent(data: ChatInput):
         # by rules, with no model call; everything else gets the classifier
         # and then the planner, as before. For follow-ups the planner gets a
         # combined query so it doesn't search for the literal "tell me more".
-        plan = None
+        plan, period, asked = None, _period_in(msg), msg
         if is_smalltalk(msg):
             classified = {"small_talk": True, "follow_up": False, "brevity": False, "source": "rules"}
         else:
@@ -2827,12 +3196,15 @@ def chat_agent(data: ChatInput):
                 if not classified.get("small_talk"):
                     planner_msg = (classifier_followup_query(msg, classified, _history_for_class)
                                    if classified.get("follow_up") else msg)
-                    plan = plan_tools(planner_msg)
+                    plan, asked = plan_tools(planner_msg), planner_msg
+                    period = period or _period_in(planner_msg)
         if safety:
             # A flagged message ("thanks for everything. goodbye.") never gets
             # the breezy one-line small-talk reply.
             classified["small_talk"] = False
         plan = plan or {"thinking": "", "tools": [], "ask_back": None}
+        for t in plan["tools"]:
+            t["args"] = _apply_period(t["name"], t.get("args") or {}, period)
         yield event({"type": "step", "id": "plan", "kind": "plan",
                      "label": "Reading the question", "status": "done",
                      "detail": plan.get("thinking") or "—"})
@@ -2864,7 +3236,6 @@ def chat_agent(data: ChatInput):
                 "safety": safety, "smalltalk": True,
                 "timestamp": datetime.now().isoformat(),
             }
-            turn["embedding"] = embed(_chat_embed_text(turn))
             append_chat_turn(turn)
             yield event({"type": "done", "citations": []})
             return
@@ -2883,7 +3254,6 @@ def chat_agent(data: ChatInput):
                 "agent_steps": {"thinking": plan.get("thinking", ""), "tools_used": []},
                 "timestamp": datetime.now().isoformat(),
             }
-            turn["embedding"] = embed(_chat_embed_text(turn))
             append_chat_turn(turn)
             yield event({"type": "done", "citations": []})
             return
@@ -2897,22 +3267,20 @@ def chat_agent(data: ChatInput):
             yield event({"type": "step", "id": sid, "kind": "tool",
                          "label": label, "status": "running"})
             result = run_tool(t["name"], t.get("args", {}))
+            those_days = False
+            if period and t["name"] == "search_entries" and isinstance(result, list) and not _asks_a_fact(msg):
+                # "What did I do on Sunday?" is about those days alone: an older
+                # Sunday would do for the model just as well.
+                inside = [e for e in result if period[0] <= e["date"] <= period[1]]
+                result, those_days = inside or result, bool(inside)
             yield event({"type": "step", "id": sid, "kind": "tool",
                          "label": label, "status": "done",
                          "detail": _summarize_tool_result(t["name"], result)})
-            observations.append({"tool": t["name"], "args": t.get("args", {}), "result": result})
+            observations.append({"tool": t["name"], "args": t.get("args", {}), "result": result, "those_days": those_days})
 
-            # Collect entry references for the citation manifest
-            if t["name"] in ("search_entries", "emotion_extremes") and isinstance(result, list):
-                relevant_refs.extend(result)
-            elif t["name"] == "get_entry" and isinstance(result, dict):
-                relevant_refs.append({
-                    "full_id": result.get("id"),
-                    "id": (result.get("id") or "")[:8],
-                    "date": (result.get("timestamp") or "")[:10],
-                    "emotion": result.get("emotion", "neutral"),
-                    "title": result.get("title") or result.get("summary") or "",
-                })
+            # Every entry the reply model reads can be linked as a source.
+            found = result.get("entries", []) if isinstance(result, dict) else result
+            relevant_refs.extend(found if isinstance(found, list) else [])
 
         # 4) Always include 1–2 most-recent entries in citation candidates.
         all_entries = load_file(JOURNAL_FILE)
@@ -2952,14 +3320,27 @@ def chat_agent(data: ChatInput):
         )
         drafter_system = (system + ("\n\n" + brevity_hint if brevity_hint else "")
                           + (CARE_NOTE if safety else ""))
-        yield event({"type": "step", "id": "draft", "kind": "draft",
-                     "label": "Drafting the reply", "status": "running"})
         # For follow-up messages, give the drafter the prior turn so 'that' / 'more' resolves.
         _prior = _history_for_class[-1] if (classified.get("follow_up") and _history_for_class) else None
-        prompt = build_agent_prompt(msg, observations, prior_turn=_prior)
+        full_by_id = {e["id"]: e for e in all_entries}
+        read = [full_by_id[i] for i in dict.fromkeys(r["full_id"] for r in relevant_refs) if i in full_by_id]
+        verdict = ""
+        if read and _asks_a_fact(msg) and any(o["tool"] == "search_entries" for o in observations):
+            yield event({"type": "step", "id": "check", "kind": "check",
+                         "label": "Checking your entries", "status": "running"})
+            prompt, verdict, source = checked_prompt(msg, observations, _prior, asked)
+            read = [] if verdict == "no" else sorted(read, key=lambda e: e["id"] != source)  # the answer's entry first
+            yield event({"type": "step", "id": "check", "kind": "check", "label": "Checking your entries", "status": "done",
+                         "detail": {"yes": "found it", "no": "not in the entries found"}.get(verdict, "")})
+        else:
+            prompt = build_agent_prompt(msg, observations, prior_turn=_prior)
+        yield event({"type": "step", "id": "draft", "kind": "draft",
+                     "label": "Drafting the reply", "status": "running"})
         collected: List[str] = []
         failed: List[str] = []
-        for chunk in _safe_chunks(call_llama_stream(prompt, system=drafter_system, temperature=0.6), failed):
+        # Steadier when it speaks about their life; freer when it only chats.
+        for chunk in _safe_chunks(call_llama_stream(prompt, system=drafter_system,
+                                                    temperature=0.3 if observations else 0.6), failed):
             collected.append(chunk)
             yield event({"type": "token", "value": chunk})
         yield event({"type": "step", "id": "draft", "kind": "draft",
@@ -2968,16 +3349,21 @@ def chat_agent(data: ChatInput):
             yield event({"type": "done", "citations": []})
             return
 
-        raw = "".join(collected)
+        raw = _right_links("".join(collected), read)
+        if not extract_citations(raw, read):
+            # A checked answer, or a day's entries, always link their source.
+            sure = read[:1] if verdict == "yes" else read[:3] if any(o["tool"] == "get_entry" for o in observations) else []
+            raw += "".join(f" [cite:{e['id'][:8]}]" for e in sure)
 
         # Resolve citations against actual entries (need full objects)
-        full_by_id = {e["id"]: e for e in all_entries}
         relevant_full = [full_by_id[c["full_id"]] for c in candidates
                          if c.get("full_id") in full_by_id]
         citations = extract_citations(raw, relevant_full)
         reply = scrub_banned_phrases(clean_reply(raw))
 
-        # Persist the turn
+        # Persist the turn. Not its embedding: only /chat and /chat/stream look back
+        # through turns, and they make what is missing. Doing it here put the memory
+        # model in the chat model's place, so on 8 GB the next message waited for a reload.
         turn = {
             "id": str(uuid.uuid4()), "user": msg, "ai": reply,
             "citations": citations, "mode": "journal", "personality": personality,
@@ -2988,7 +3374,6 @@ def chat_agent(data: ChatInput):
             },
             "timestamp": datetime.now().isoformat(),
         }
-        turn["embedding"] = embed(_chat_embed_text(turn))
         append_chat_turn(turn)
 
         yield event({"type": "done", "citations": citations})
@@ -3143,7 +3528,11 @@ def chat_stream(data: ChatInput):
 
 @app.get("/chat")
 def get_chat():
-    return {"messages": [_strip_embedding(m) for m in load_file(CHAT_FILE)]}
+    messages = [_strip_embedding(m) for m in load_file(CHAT_FILE)]
+    for m in messages:
+        if isinstance(m.get("safety"), dict):
+            m["safety"] = with_current_lines(m["safety"])
+    return {"messages": messages}
 
 
 @app.delete("/chat")

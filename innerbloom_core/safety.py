@@ -18,16 +18,29 @@ import re
 import unicodedata
 from typing import Callable, Optional
 
+# The only list of help lines: the pop-up on the writing page, the card in chat
+# and the note after a save all show it. Numbers and hours were read on each
+# organisation's own site on 2026-12-18 (Tele-MANAS: JIPMER's and IIT Kanpur's
+# pages). They change, so check them again before a release.
 RESOURCES = [
-    {"name": "iCall (India)", "detail": "+91 9152987821 · Mon–Sat 8am–10pm"},
-    {"name": "AASRA (India)", "detail": "+91 9820466726 · 24/7"},
-    {"name": "988 Suicide & Crisis Lifeline (US)", "detail": "Call or text 988 · 24/7"},
-    {"name": "Samaritans (UK & ROI)", "detail": "116 123 · 24/7"},
-    {"name": "Find a Helpline (worldwide)", "detail": "https://findahelpline.com"},
+    {"name": "Tele-MANAS (India)", "detail": "14416 or 1800 891 4416 · 24/7, free", "link": "tel:14416"},
+    {"name": "Vandrevala Foundation (India)", "detail": "+91 9999 666 555 · 24/7, free", "link": "tel:+919999666555"},
+    {"name": "AASRA (India)", "detail": "+91 22 2754 6669 · 24/7", "link": "tel:+912227546669"},
+    {"name": "iCall (India)", "detail": "+91 91529 87821 · Mon–Sat, 8am–9pm", "link": "tel:+919152987821"},
+    {"name": "988 Suicide & Crisis Lifeline (US)", "detail": "Call or text 988 · 24/7, free", "link": "tel:988"},
+    {"name": "Samaritans (UK & Ireland)", "detail": "116 123 · 24/7, free", "link": "tel:116123"},
+    {"name": "Find a Helpline (worldwide)", "detail": "findahelpline.com", "link": "https://findahelpline.com"},
 ]
 
-# The gentle version: lines open around the clock, wherever the writer is.
-GENTLE_RESOURCES = [RESOURCES[1], RESOURCES[4]]
+# The gentle version: free and open around the clock, wherever the writer is.
+GENTLE_RESOURCES = [RESOURCES[0], RESOURCES[-1]]
+
+
+def with_current_lines(safety: dict) -> dict:
+    """A safety block saved with an old chat, showing today's help lines: the
+    block keeps the list it was first shown with, and numbers change."""
+    return {**safety, "resources": RESOURCES if safety.get("level") == "high" else GENTLE_RESOURCES}
+
 
 # Unambiguous wishes to die or to hurt oneself, in the writer's own voice.
 CLEAR = [re.compile(p) for p in (

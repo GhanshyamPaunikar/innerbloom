@@ -1,7 +1,8 @@
-"""First-run setup for the desktop app: Ollama and the three models.
+"""First-run setup for the desktop app (Ollama and the three models), and its
+Export button.
 
 Served by the desktop launcher only (desktop/launcher.py), on the same
-loopback-only backend as the journal. The page is desktop/setup.html.
+loopback-only backend as the journal. The setup page is desktop/setup.html.
 """
 import json
 import platform
@@ -162,3 +163,20 @@ def setup_skip_reader(req: SkipRequest):
     CHOICES.parent.mkdir(parents=True, exist_ok=True)
     CHOICES.write_text(json.dumps(data), encoding="utf-8")
     return data
+
+
+@router.post("/desktop/export")
+def export_to_file():
+    """Ask where to keep the journal, and write it there. A download in the app's
+    window saved nothing and replaced the app with the journal's text; with
+    downloads switched on, a Mac still can't replace an existing file and doesn't
+    say so, which leaves an old backup looking new."""
+    import webview
+    picked = webview.windows[0].create_file_dialog(
+        webview.SAVE_DIALOG, directory=str(Path.home() / "Downloads"),
+        save_filename=f"innerbloom-journal-{backend.date.today().isoformat()}.md")
+    if not picked:
+        return {"saved": None}  # cancelled
+    path = Path(picked if isinstance(picked, str) else picked[0])
+    path.write_text(backend.export_markdown(), encoding="utf-8")
+    return {"saved": str(path)}

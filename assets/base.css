@@ -1533,11 +1533,12 @@ body {
 .crisis-modal.active { display: flex; animation: fadeIn 0.3s ease; }
 .crisis-inner {
   background: var(--bg-elev); border: 1.5px solid rgba(220,38,38,0.15);
-  border-radius: var(--radius-xl); padding: 40px 36px; max-width: 540px; width: 100%;
+  border-radius: var(--radius-xl); padding: 26px 32px; max-width: 600px; width: 100%;
+  max-height: calc(100dvh - 40px); overflow-y: auto;  /* a small window scrolls: the close button stays reachable */
   box-shadow: var(--shadow-xl), 0 0 60px rgba(220,38,38,0.06);
 }
 .crisis-heart {
-  width: 56px; height: 56px; border-radius: 50%; margin: 0 auto 20px;
+  width: 48px; height: 48px; border-radius: 50%; margin: 0 auto 14px;
   background: linear-gradient(135deg, #fecdd3, #fda4af);
   display: flex; align-items: center; justify-content: center;
   animation: heartbeat 1.8s ease-in-out infinite;
@@ -1572,9 +1573,9 @@ body {
 }
 a.crisis-number {
   display: flex; align-items: center; gap: 10px;
-  padding: 11px 15px; background: var(--bg-elev);
+  padding: 9px 14px; background: var(--bg-elev);
   border: 1.5px solid rgba(220,38,38,0.15); border-radius: var(--radius-sm);
-  margin-bottom: 8px; color: #dc2626; text-decoration: none;
+  margin-bottom: 6px; color: #dc2626; text-decoration: none;
   font-size: 14px; font-weight: 500; transition: all 0.15s;
   box-shadow: var(--shadow-xs);
 }

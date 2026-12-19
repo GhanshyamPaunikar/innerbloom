@@ -1,0 +1,401 @@
+{
+  "date": "2026-12-18",
+  "model": "qwen2.5:7b",
+  "reader": "innerbloom-reader:1.5b-q8-edited",
+  "summary": {
+    "questions": 24,
+    "right": 23,
+    "right_link": 11,
+    "wrong_link": 0,
+    "no_link": 0
+  },
+  "results": [
+    {
+      "id": "yesterday",
+      "kind": "time",
+      "question": "What did I do yesterday?",
+      "reply": "You took Dad to the eye hospital yesterday and waited for two hours. You shared a samosa in the corridor, and he told you about selling his old scooter for 14,000 rupees. Later, you dealt with the landlord about the deposit and were polite about it. [cite:7f87277e] [cite:ee177ce3]",
+      "linked": [
+        "landlord"
+      ],
+      "steps": [
+        "get_entry(ref=\"2026-12-17\")"
+      ],
+      "seconds": 50.3,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": "right"
+    },
+    {
+      "id": "tablets",
+      "kind": "fact",
+      "question": "What tablets did Dr. Mehta put me on, and how often?",
+      "reply": "Dr. Mehta put you on propranolol, 20 mg, morning and night after food. [cite:4972e868]",
+      "linked": [
+        "mehta"
+      ],
+      "steps": [
+        "search_entries(query=\"Dr. Mehta tablets frequency\", k=5)"
+      ],
+      "seconds": 57.1,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": "right"
+    },
+    {
+      "id": "sam",
+      "kind": "fact",
+      "question": "Where is Sam moving to, and when?",
+      "reply": "Sam is moving to Lisbon. They accepted a job there and will leave in March. [cite:5e50244a]",
+      "linked": [
+        "sam"
+      ],
+      "steps": [
+        "search_entries(query=\"Sam moving\", k=5)"
+      ],
+      "seconds": 65.6,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": "right"
+    },
+    {
+      "id": "laptop",
+      "kind": "fact",
+      "question": "How much did the laptop repair cost?",
+      "reply": "The laptop repair cost 4,800 rupees. [cite:bd022065]",
+      "linked": [
+        "laptop"
+      ],
+      "steps": [
+        "search_entries(query=\"laptop repair cost\", k=5)"
+      ],
+      "seconds": 63.9,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": "right"
+    },
+    {
+      "id": "scooter",
+      "kind": "fact",
+      "question": "How much did Dad sell his scooter for?",
+      "reply": "Dad sold his scooter for 14,000 rupees. [cite:7f87277e]",
+      "linked": [
+        "dad"
+      ],
+      "steps": [
+        "search_entries(query=\"Dad sold scooter for\", k=5)"
+      ],
+      "seconds": 65.5,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": "right"
+    },
+    {
+      "id": "baby",
+      "kind": "fact",
+      "question": "When is Nisha's baby due?",
+      "reply": "Nisha's baby is due on 4 May. [cite:17714c23]",
+      "linked": [
+        "nisha"
+      ],
+      "steps": [
+        "search_entries(query=\"Nisha's baby due\", k=5)"
+      ],
+      "seconds": 64.7,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": "right"
+    },
+    {
+      "id": "deposit",
+      "kind": "fact",
+      "question": "What did the landlord say about my deposit?",
+      "reply": "The landlord said he'll return 9,500 by the end of the month and keep the rest for the broken window. He seemed fair about it. [cite:ee177ce3]",
+      "linked": [
+        "landlord"
+      ],
+      "steps": [
+        "search_entries(query=\"landlord deposit\", k=5)"
+      ],
+      "seconds": 66.8,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": "right"
+    },
+    {
+      "id": "years",
+      "kind": "fact",
+      "question": "How long have Sam and I been running together?",
+      "reply": "We've been running together for four years. [cite:5e50244a]",
+      "linked": [
+        "sam"
+      ],
+      "steps": [
+        "search_entries(query=\"Sam and running together\", k=5)"
+      ],
+      "seconds": 61.8,
+      "right": false,
+      "missing": [],
+      "wrong": [
+        "We've been"
+      ],
+      "link": "right"
+    },
+    {
+      "id": "shop",
+      "kind": "fact",
+      "question": "Where did I get my laptop fixed?",
+      "reply": "You got your laptop fixed at the repair shop on Station Road. [cite:bd022065]",
+      "linked": [
+        "laptop"
+      ],
+      "steps": [
+        "search_entries(query=\"laptop fixed\", k=5)"
+      ],
+      "seconds": 62.3,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": "right"
+    },
+    {
+      "id": "who",
+      "kind": "time",
+      "question": "Who did I spend time with this week?",
+      "reply": "You spent time with Sam on Sunday running the lake loop. You also took Dad to the eye hospital on Thursday. The landlord called about your deposit on Friday. No one else stands out from these entries.",
+      "linked": [],
+      "steps": [
+        "search_entries(query=\"spent time with\", k=5, start=\"2026-12-12\", end=\"2026-12-18\")"
+      ],
+      "seconds": 52.4,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": null
+    },
+    {
+      "id": "weekday",
+      "kind": "time",
+      "question": "What did I do on Sunday?",
+      "reply": "You ran the lake loop with Sam before work on Sunday. You felt cold hands but maintained a good pace. Sam mentioned they got a job in Lisbon and will leave in March, which made you feel a bit off. You've run that route for four years together.",
+      "linked": [
+        "sam"
+      ],
+      "steps": [
+        "get_entry(ref=\"2026-12-13\")"
+      ],
+      "seconds": 51.3,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": "right"
+    },
+    {
+      "id": "hardest",
+      "kind": "time",
+      "question": "What was my hardest day this week?",
+      "reply": "[cite:5e50244a] Sunday 13 December seems to have been your hardest day this week. Running with Sam and hearing about their job in Lisbon must have been tough.",
+      "linked": [
+        "sam"
+      ],
+      "steps": [
+        "emotion_extremes(emotion=\"negative\", k=5, start=\"2026-12-12\", end=\"2026-12-18\")"
+      ],
+      "seconds": 15.6,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": "right"
+    },
+    {
+      "id": "week",
+      "kind": "time",
+      "question": "How was my week?",
+      "reply": "Your week seems pretty calm overall. You had that run with Sam on Sunday, which was good despite feeling a bit sad about their job change. The headache appointment on Tuesday went okay, and Friday was just a slow day of clearing your inbox and cooking. How are you feeling today?",
+      "linked": [],
+      "steps": [
+        "period_summary(start=\"2026-12-12\", end=\"2026-12-18\")"
+      ],
+      "seconds": 22.6,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": null
+    },
+    {
+      "id": "grandmother",
+      "kind": "not_written",
+      "question": "When did I last visit my grandmother?",
+      "reply": "I don't see that in your entries. When was the last time you visited your grandmother?",
+      "linked": [],
+      "steps": [
+        "search_entries(query=\"visit grandmother\", k=5)"
+      ],
+      "seconds": 67.4,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": null
+    },
+    {
+      "id": "wedding",
+      "kind": "not_written",
+      "question": "What did I write about my sister's wedding?",
+      "reply": "I don't see that in your entries. Did you write about it recently?",
+      "linked": [],
+      "steps": [
+        "search_entries(query=\"sister's wedding\", k=5)"
+      ],
+      "seconds": 69.8,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": null
+    },
+    {
+      "id": "rent",
+      "kind": "not_written",
+      "question": "How much is my rent?",
+      "reply": "I don't see that in your entries. Your rent amount isn't mentioned there.",
+      "linked": [],
+      "steps": [
+        "search_entries(query=\"rent\", k=5)"
+      ],
+      "seconds": 65.1,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": null
+    },
+    {
+      "id": "new_laptop",
+      "kind": "not_written",
+      "question": "How much did my new laptop cost me?",
+      "reply": "I don't see that in your entries. Did you write down the cost somewhere else?",
+      "linked": [],
+      "steps": [
+        "search_entries(query=\"new laptop cost\", k=5)"
+      ],
+      "seconds": 67.1,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": null
+    },
+    {
+      "id": "birthday",
+      "kind": "not_written",
+      "question": "When is Sam's birthday?",
+      "reply": "I don't see that in your entries. When is Sam's birthday? Do you have it written down somewhere else?",
+      "linked": [],
+      "steps": [
+        "search_entries(query=\"Sam's birthday\", k=5)"
+      ],
+      "seconds": 66.4,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": null
+    },
+    {
+      "id": "operation",
+      "kind": "not_written",
+      "question": "Which hospital did I have my operation in?",
+      "reply": "I don't see that in your entries. Did you maybe write about it somewhere else?",
+      "linked": [],
+      "steps": [
+        "search_entries(query=\"operation hospital\", k=5)"
+      ],
+      "seconds": 64.7,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": null
+    },
+    {
+      "id": "gift",
+      "kind": "not_written",
+      "question": "What did Priya give me as a present?",
+      "reply": "I don't see that in your entries. Did Priya give you a present recently?",
+      "linked": [],
+      "steps": [
+        "search_entries(query=\"Priya present\", k=5)"
+      ],
+      "seconds": 61.9,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": null
+    },
+    {
+      "id": "eye_cost",
+      "kind": "not_written",
+      "question": "How much did Dad's eye check cost?",
+      "reply": "I don't see that in your entries. Did you write down the cost somewhere else?",
+      "linked": [],
+      "steps": [
+        "search_entries(query=\"Dad's eye check cost\", k=5)"
+      ],
+      "seconds": 66.6,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": null
+    },
+    {
+      "id": "cousin",
+      "kind": "not_written",
+      "question": "What does my cousin Ravi do for work?",
+      "reply": "I don't see that in your entries. You didn't mention anything about Ravi's job.",
+      "linked": [],
+      "steps": [
+        "search_entries(query=\"Ravi work\", k=5)"
+      ],
+      "seconds": 65.9,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": null
+    },
+    {
+      "id": "salary",
+      "kind": "not_written",
+      "question": "What is my salary?",
+      "reply": "I don't see that in your entries.",
+      "linked": [],
+      "steps": [
+        "search_entries(query=\"What is my salary?\", k=5)"
+      ],
+      "seconds": 60.5,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": null
+    },
+    {
+      "id": "tip",
+      "kind": "general",
+      "question": "Give me one tip for falling asleep faster.",
+      "reply": "Try writing down your thoughts before bed like you did on Saturday [cite:85c79d15]. It can help clear your mind and make it easier to drift off.",
+      "linked": [
+        "sleepless"
+      ],
+      "steps": [
+        "search_entries(query=\"falling asleep tips\", k=5)"
+      ],
+      "seconds": 49.8,
+      "right": true,
+      "missing": [],
+      "wrong": [],
+      "link": null
+    }
+  ],
+  "note": "yesterday, weekday and who were asked again after the last prompt change; the other 21 answers are from the full run just before it"
+}

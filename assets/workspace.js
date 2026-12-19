@@ -95,7 +95,7 @@
   const overlays=['entry-modal','palette','crisis-modal'].map(node);
   const observer=new MutationObserver(()=>{
     const active=[...overlays].reverse().find(el=>el.classList.contains('active'));
-    if(active&&active!==openOverlay){previousFocus=document.activeElement;openOverlay=active;requestAnimationFrame(()=>{const first=active.querySelector('input,button,[tabindex="0"]');first?.focus();});}
+    if(active&&active!==openOverlay){previousFocus=document.activeElement;openOverlay=active;requestAnimationFrame(()=>{const first=active.querySelector('input,button,a[href],[tabindex="0"]');first?.focus({preventScroll:true});});}
     else if(!active&&openOverlay){openOverlay=null;if(previousFocus?.isConnected)previousFocus.focus();}
   });overlays.forEach(el=>observer.observe(el,{attributes:true,attributeFilter:['class']}));
   document.addEventListener('keydown',ev=>{if(ev.key!=='Tab'||!openOverlay)return;const items=[...openOverlay.querySelectorAll('button:not(:disabled),input,textarea,select,[tabindex="0"],[contenteditable="true"],a[href]')].filter(el=>el.getClientRects().length);if(!items.length)return;const first=items[0],last=items.at(-1);if(ev.shiftKey&&document.activeElement===first){ev.preventDefault();last.focus();}else if(!ev.shiftKey&&document.activeElement===last){ev.preventDefault();first.focus();}});
