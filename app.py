@@ -3124,18 +3124,19 @@ def check_answer(message: str, found: List[dict]) -> tuple:
     """Which of the entries found answers a question of fact: ("yes", its id),
     ("no", "") when none does, or ("", "") when that isn't known.
 
-    The small local model is asked about one entry at a time. Gemini (the public
-    demo) is asked about all of them at once: it can keep them apart, and five
-    calls a question would use up a visitor's allowance."""
+    The model is asked about one entry at a time. This is for the small local
+    model, which otherwise answers from whatever is nearest. Gemini (the public
+    demo) is not asked: it turned down an entry that had the answer four times in
+    five, and without the check it still said "I don't see that in your entries"
+    to every question the journal can't answer."""
     unsure = False
-    for part in ([found] if PROVIDER == "gemini" and found else [[e] for e in found]):
-        text = "\n\n".join(e["text"] for e in part)
-        raw = call_llama(_CHECK_PROMPT.format(question=message[:300], entry=text,
+    for e in found:
+        raw = call_llama(_CHECK_PROMPT.format(question=message[:300], entry=e["text"],
                                               also=_SAID_HINT if _SAID_RX.search(_OWN_WORDS_RX.sub("", message)) else ""),
                          temperature=0.0, timeout=60)
         m = None if _ai_failed(raw) else re.search(r"ANSWER\W*(yes|no)\b", raw, re.I)
         if m and m.group(1).lower() == "yes":
-            return ("yes", part[0]["full_id"]) if len(part) == 1 else ("", "")  # one of these, not known which
+            return "yes", e["full_id"]
         unsure = unsure or not m
     return ("", "") if unsure or not found else ("no", "")
 
@@ -3338,7 +3339,7 @@ def chat_agent(data: ChatInput):
         full_by_id = {e["id"]: e for e in all_entries}
         read = [full_by_id[i] for i in dict.fromkeys(r["full_id"] for r in relevant_refs) if i in full_by_id]
         verdict = ""
-        if read and _asks_a_fact(msg) and any(o["tool"] == "search_entries" for o in observations):
+        if PROVIDER != "gemini" and read and _asks_a_fact(msg) and any(o["tool"] == "search_entries" for o in observations):
             yield event({"type": "step", "id": "check", "kind": "check",
                          "label": "Checking your entries", "status": "running"})
             prompt, verdict, source = checked_prompt(msg, observations, _prior, asked)

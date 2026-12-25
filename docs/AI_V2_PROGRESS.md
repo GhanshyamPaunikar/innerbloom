@@ -460,4 +460,6 @@ A reply takes about a minute on the 8 GB M1 with other apps open, most of it loa
 
 The check alone, on the real model: 8 of 8 questions about what was and wasn't said. The question that failed now gets the right answer and the right link. It is in the chat test as `said`; the whole test has not been run again since.
 
+The public demo needed something else. Asked about all the entries in one call, Gemini said no four times in five although the right entry was first in the list. Without the check it answered, and to four questions the journal can't answer (rent, a birthday, two things nobody said) it still said "I don't see that in your entries". So the check is now only for the local model.
+
 Checks: 133 tests pass, among them one that names the year chart's months for every day of 2026 to 2028. The pages were tried at phone, tablet and desktop size, and in WebKit, the engine inside the Mac app. That is where a window that isn't on screen left the counting numbers at 0; they now always end on the real number. Windows has not been tried by hand.

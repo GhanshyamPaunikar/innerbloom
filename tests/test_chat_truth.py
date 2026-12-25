@@ -233,16 +233,14 @@ class WhatTheModelReads(unittest.TestCase):
                 self.assertIn(question, sent)
                 self.assertIn("{with}", sent)
 
-    def test_the_public_demo_asks_once(self):
-        """Its AI calls are counted: one check for all the entries, not one each."""
+    def test_the_public_demo_answers_without_the_check(self):
+        """Gemini said no to an entry that had the answer, and doesn't guess without being checked."""
         with patch.object(app, "PROVIDER", "gemini"):
-            _, prompt, events = self.ask("How much is my rent?", self.search("rent landlord"), "ANSWER: no", "I don't see that.")
-            self.assertEqual(len(self.checked), 1)
-            self.assertNotIn("landlord rang", prompt)
-            _, prompt, events = self.ask("Where is Sam moving to?", self.search("Sam moving"), "ANSWER: yes", "Lisbon.")
-            self.assertEqual(len(self.checked), 1)
-            self.assertIn("moving to Lisbon in March", prompt)
-            self.assertEqual(events[-1]["citations"], [])  # which entry isn't known, so none is claimed
+            _, prompt, events = self.ask("Where is Sam moving to?", self.search("Sam moving"), "ANSWER: no", "Lisbon.")
+        self.assertEqual(self.checked, [])
+        self.assertIn("moving to Lisbon in March", prompt)
+        self.assertNotIn("check", [e.get("id") for e in events])
+        self.assertEqual(events[-1]["type"], "done")
 
     def test_an_unclear_check_hides_nothing(self):
         for check in ("I think so", "[LLM error: connection refused]"):
