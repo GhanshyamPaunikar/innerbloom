@@ -35,6 +35,8 @@
       };
       target.data = m[1] + fmt(0) + m[3];
       requestAnimationFrame(tick);
+      // A window that isn't on screen gets no frames, and a number must never stay wrong.
+      setTimeout(() => { target.data = written; }, ms + 200);
     }
   }
 

@@ -13,9 +13,9 @@
   document.body.classList.toggle('public-demo', publicDemo);
   // The intro video, shown only on the website demo, where the export script puts it.
   function openIntro(){const back=document.activeElement,box=document.createElement('div');box.className='intro-modal';box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-label','Innerbloom in 30 seconds');
-    const page=document.querySelector('.app');page.inert=true;box.innerHTML='<div class="intro-frame"><video src="assets/media/innerbloom-intro.mp4" poster="assets/media/innerbloom-intro.jpg" controls autoplay playsinline></video><button type="button" class="intro-close" aria-label="Close the video">×</button></div>';
+    const page=document.querySelector('.app');page.inert=true;box.innerHTML='<div class="intro-frame"><video src="assets/media/innerbloom-intro.mp4" poster="assets/media/innerbloom-intro.jpg" controls playsinline></video><button type="button" class="intro-close" aria-label="Close the video">×</button></div>';
     const close=()=>{box.querySelector('video').pause();box.remove();document.removeEventListener('keydown',key);page.inert=false;back?.focus?.();},key=e=>{if(e.key==='Escape')close();};
-    box.onclick=e=>{if(e.target===box)close();};box.querySelector('.intro-close').onclick=close;document.addEventListener('keydown',key);document.body.append(box);box.querySelector('.intro-close').focus();}
+    box.onclick=e=>{if(e.target===box)close();};box.querySelector('.intro-close').onclick=close;document.addEventListener('keydown',key);document.body.append(box);box.querySelector('video').play()?.catch(()=>{});box.querySelector('.intro-close').focus();}
   const headings={write:'YOUR JOURNAL',entries:'YOUR COLLECTION',chat:'YOUR INNER CONVERSATION',insights:'A LITTLE PERSPECTIVE',graph:'THE THREADS BETWEEN',music:'LISTEN A LITTLE CLOSER',people:'YOUR CONNECTIONS',settings:'YOUR SPACE'};
   const now=new Date();
   node('today-label').textContent=now.toLocaleDateString([], {weekday:'short',day:'numeric',month:'short'});

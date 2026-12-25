@@ -460,4 +460,4 @@ A reply takes about a minute on the 8 GB M1 with other apps open, most of it loa
 
 The check alone, on the real model: 8 of 8 questions about what was and wasn't said. The question that failed now gets the right answer and the right link. It is in the chat test as `said`; the whole test has not been run again since.
 
-Checks: 132 tests pass, among them one that names the year chart's months for every day of 2026 to 2028. The charts were looked at on a computer and at phone size. The desktop app and Windows have not been tried with these changes.
+Checks: 133 tests pass, among them one that names the year chart's months for every day of 2026 to 2028. The pages were tried at phone, tablet and desktop size, and in WebKit, the engine inside the Mac app. That is where a window that isn't on screen left the counting numbers at 0; they now always end on the real number. Windows has not been tried by hand.

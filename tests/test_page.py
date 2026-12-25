@@ -184,3 +184,40 @@ class Charts(unittest.TestCase):
             }
             return bad.slice(0, 3);""")
         self.assertEqual(r, [])
+
+
+@unittest.skipUnless(shutil.which("node"), "needs Node.js")
+class Motion(unittest.TestCase):
+    """assets/motion.js, run whole with one number on a faked page."""
+
+    def count(self, written: str, frames: str, reduce: bool = False) -> dict:
+        script = """
+            const node = {data: WRITTEN, isConnected: true}, seen = [], frames = [], timers = []; let clock = 0;
+            const host = {id: "stat-grid", nodeType: 1, get textContent() { return node.data; }, style: {setProperty() {}, removeProperty() {}},
+                          classList: {add() {}, remove() {}}, matches: () => true, querySelectorAll: () => []};
+            const document = {body: {}, addEventListener() {}, querySelectorAll: () => [host],
+                              createTreeWalker: () => ({n: 0, nextNode() { return this.n++ ? null : node; }})};
+            const NodeFilter = {SHOW_TEXT: 4}, matchMedia = () => ({matches: REDUCE}), performance = {now: () => clock};
+            const requestAnimationFrame = f => frames.push(f), setTimeout = (f, ms) => timers.push([ms, f]);
+            class MutationObserver { observe() {} }
+            MOTION
+            seen.push(node.data);
+            FRAMES
+            timers.forEach(([, f]) => f());
+            console.log(JSON.stringify({first: seen[0], seen, last: node.data}));"""
+        script = (script.replace("WRITTEN", json.dumps(written)).replace("REDUCE", json.dumps(reduce))
+                  .replace("FRAMES", frames).replace("MOTION", (ROOT / "assets" / "motion.js").read_text(encoding="utf-8")))
+        out = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_a_number_is_never_left_half_counted(self):
+        """A window that isn't on screen gets no animation frames: the numbers stayed at 0."""
+        for written in ("2,352", "40", "6.0 ", "03", "2.352", "12 days"):
+            with self.subTest(written=written):
+                self.assertEqual(self.count(written, "")["last"], written)      # no frame ever came
+        run = "while (frames.length && seen.length < 200) { clock += 100; frames.shift()(clock); seen.push(node.data); }"
+        r = self.count("2,352", run)
+        self.assertEqual((r["first"], r["seen"][-1], r["last"]), ("0", "2,352", "2,352"))
+        self.assertGreater(len(set(r["seen"])), 5)                              # it does count
+        self.assertEqual(self.count("2,352", "", reduce=True)["first"], "2,352")  # and with reduced motion it doesn't
