@@ -218,6 +218,21 @@ class WhatTheModelReads(unittest.TestCase):
             self.ask("And when exactly?", self.search("Sam moving"), "ANSWER: yes")
         self.assertIn('Question: "Where is Sam moving to? when Sam leaves"', self.checked[0])
 
+    def test_only_questions_about_what_was_said_accept_reported_speech(self):
+        """"He said he'd burned out" answers "What did Sam tell me?"; the same leeway
+        turned "What does Ravi do for work?" into a yes from a day spent painting."""
+        for question, hinted in {"What did Sam tell me on our run?": True, "What did Mom say about the speech?": True,
+                                 "What was I told at the clinic?": True, "What did Sam say I promised?": True,
+                                 "What does my cousin Ravi do for work?": False, "How much is my rent?": False,
+                                 "How many times did I mention Ravi?": False, "What does my journal say about Ravi's job?": False,
+                                 "When did I last tell Sam about it?": False}.items():
+            with self.subTest(question=question), patch.object(app, "call_llama", return_value="ANSWER: no") as ask:
+                app.check_answer(question, [{"full_id": "a", "text": "Painted a room {with} Ravi."}])
+                sent = ask.call_args.args[0]
+                self.assertEqual("without quoting" in sent, hinted)
+                self.assertIn(question, sent)
+                self.assertIn("{with}", sent)
+
     def test_the_public_demo_asks_once(self):
         """Its AI calls are counted: one check for all the entries, not one each."""
         with patch.object(app, "PROVIDER", "gemini"):

@@ -445,3 +445,19 @@ A reply takes about a minute on the 8 GB M1 with other apps open, most of it loa
 - The feelings filter lacks tired, angry, content, lonely, proud, overwhelmed and neutral. Esc or a click outside throws away an edit without asking. Cleared chats stay on screen until a reload. The memory map is 26 pixels wide on a phone. Dictation never works in the desktop app. The app's name is cut off at 1,024 pixels.
 - `/search` sends the embeddings along (2 MB for 25 results) and, like Connections, returns recent entries that have nothing in common with the query.
 - Unused: `/graph`, `/spotify/mood`, `/spotify/listening-pattern`, `/insights/refresh-all`, `/chat`, `/chat/stream` and the page's `sendChatStream`.
+
+## Charts, motion and an intro video (2026-12-24)
+
+- **Charts.** The daily rhythm has a 7-day average line, which starts on the seventh day. The stat cards show entries and words for each of the last 30 days, the last 14 days of a streak, and the mix of feelings. Writing habits has a year of writing days (select a month or a day), and the feelings are a ring beside their list. `/stats` now also sends the words written each day.
+- **A tie is shown as a tie.** The sample journal said "Top emotion: anxious", though proud and grateful were just as common. It now says "A mix · 5 feelings tie at 4 entries each".
+- **Dates in America.** A date without a time was read as midnight in London, so Insights, People and the Memory map showed the day before. `localDay` in `app.js` reads it as that day here.
+- **Motion** (`assets/motion.css`, `assets/motion.js`). Charts grow in and numbers count up once per visit, not again when the window is resized. Nothing moves for people whose computer asks for less motion (checked: no animation runs, and the finished numbers are there at once).
+- **Intro video** (`docs/media/innerbloom-intro.mp4`, 30 seconds). Recorded from the real app with the sample journal, and the chat answer in it is the local model's own. The music was generated for it, so there is nothing to license; nobody has listened to it yet. The demo's banner opens it. The desktop app doesn't carry it.
+
+### Found on the way: chat missed what people said
+
+"What did Sam tell me on our run?" got "I don't see that in your entries", though the entry says "he said he'd burned out badly two years ago". The search had found it; the check refused it because Sam isn't quoted. Reported speech now counts, but only for questions about what somebody else said. With the same wording on every question, "What does my cousin Ravi do for work?" became a yes from an entry where Ravi painted a bedroom.
+
+The check alone, on the real model: 8 of 8 questions about what was and wasn't said. The question that failed now gets the right answer and the right link. It is in the chat test as `said`; the whole test has not been run again since.
+
+Checks: 132 tests pass, among them one that names the year chart's months for every day of 2026 to 2028. The charts were looked at on a computer and at phone size. The desktop app and Windows have not been tried with these changes.

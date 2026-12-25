@@ -658,6 +658,9 @@ def test_failed_analysis():
     check("stats leave unread entries out of feelings",
           dict(s["emotions"]) == {"happy": 1}, str(s["emotions"]))
     check("stats still count every entry", s["total_entries"] == 2, str(s.get("total_entries")))
+    check("words per day add up to the words written",
+          sum(d["words"] for d in s["daily"]) == s["total_words"] > 0 and s["daily"][-1]["words"] == s["total_words"],
+          str([d["words"] for d in s["daily"][-3:]]) + f" of {s['total_words']}")
 
     with patch.object(innerbloom_app, "call_llama", side_effect=down):
         r = client.post("/journal/reanalyze")

@@ -33,12 +33,15 @@ function fmtDate(iso) {
     return d.toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
   } catch { return iso; }
 }
+// A date without a time ("2026-12-24") means that day here. Left to itself, the browser reads it as
+// midnight in London, which is still the day before in America.
+function localDay(iso) { return new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso + "T12:00:00" : iso); }
 function fmtDateShort(iso) {
-  try { return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }); }
+  try { return localDay(iso).toLocaleDateString([], { month: "short", day: "numeric" }); }
   catch { return iso; }
 }
 function fmtMonthYear(iso) {
-  try { return new Date(iso).toLocaleDateString([], { month: "long", year: "numeric" }); }
+  try { return localDay(iso).toLocaleDateString([], { month: "long", year: "numeric" }); }
   catch { return iso; }
 }
 function emotionColor(e) {
@@ -438,7 +441,7 @@ function renderAnnivModalBody(r) {
   const then = r.then || {};
   const now  = r.now  || {};
   const fmtDate = iso => {
-    try { return new Date(iso).toLocaleDateString([], { month: "long", day: "numeric" }); }
+    try { return localDay(iso).toLocaleDateString([], { month: "long", day: "numeric" }); }
     catch { return iso || ""; }
   };
   const renderCol = (label, w) => {
@@ -1249,27 +1252,57 @@ async function loadInsights() {
   }
 }
 
+// Small pictures beside the numbers: entries and words per day, the streak's last two weeks, and the mix of feelings.
+function statSpark(daily, key = "count") {
+  const days = (daily || []).slice(-30).map(d => d[key] || 0), top = Math.max(1, ...days);
+  if (!days.length) return "";
+  const w = 100 / days.length;
+  return `<svg class="stat-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">${days.map((n, i) => { const h = Math.max(1.5, n / top * 24); return `<rect style="--i:${i}" x="${(i * w + w * 0.18).toFixed(2)}" width="${(w * 0.64).toFixed(2)}" y="${(24 - h).toFixed(2)}" height="${h.toFixed(2)}" rx="1" class="${n ? "" : "empty"}"></rect>`; }).join("")}</svg>`;
+}
+function streakDots(daily) {
+  const days = (daily || []).slice(-14);
+  return days.length ? `<div class="stat-dots" aria-hidden="true">${days.map((d, i) => `<i style="--i:${i}" class="${d.count ? "on" : ""}"></i>`).join("")}</div>` : "";
+}
+function feelingMix(emotions) {
+  return emotions?.length ? `<div class="stat-mix" aria-hidden="true">${emotions.map(([e, n], i) => `<i style="--i:${i};flex:${n};background:${emotionColor(e)}"></i>`).join("")}</div>` : "";
+}
+// The most common feelings, the busiest first. More than one when they tie: a tie has no winner to announce.
+function topFeelings(emotions) {
+  return (emotions || []).filter(([, n]) => n === emotions[0][1]);
+}
+function topFeelingCard(emotions) {
+  const top = topFeelings(emotions), total = (emotions || []).reduce((a, [, n]) => a + n, 0);
+  if (!top.length) return ["—", "0 entries"];
+  const [name, n] = top[0], count = `${n} ${n === 1 ? "entry" : "entries"}`;
+  if (top.length === 1) return [name, `${count} · ${Math.round(n / total * 100)}% of your feelings`];
+  return ["A mix", top.length === 2 ? `${name} and ${top[1][0]}, ${count} each` : `${top.length} feelings tie at ${count} each`];
+}
 function renderStats(s) {
+  const [feeling, feelingNote] = topFeelingCard(s.emotions);
   $("stat-grid").innerHTML = `
     <div class="stat-card">
       <div class="label">Entries</div>
       <div class="value">${s.total_entries}</div>
-      <div class="sub">all time</div>
+      <div class="stat-pic">${statSpark(s.daily)}</div>
+      <div class="sub">all time · bars: last 30 days</div>
     </div>
     <div class="stat-card">
       <div class="label">Words written</div>
       <div class="value">${s.total_words.toLocaleString()}</div>
-      <div class="sub">avg ${s.avg_words} / entry</div>
+      <div class="stat-pic">${statSpark(s.daily, "words")}</div>
+      <div class="sub">avg ${s.avg_words} / entry · same 30 days</div>
     </div>
     <div class="stat-card">
       <div class="label">Current streak</div>
       <div class="value">${s.streak_current}<span class="unit">${s.streak_current === 1 ? "day" : "days"}</span></div>
-      <div class="sub">longest ${s.streak_longest} days</div>
+      <div class="stat-pic">${streakDots(s.daily)}</div>
+      <div class="sub">longest ${s.streak_longest} days · dots: last 14</div>
     </div>
     <div class="stat-card">
       <div class="label">Top emotion</div>
-      <div class="value" style="font-size:22px;text-transform:capitalize;">${s.emotions?.[0]?.[0] || "—"}</div>
-      <div class="sub">${s.emotions?.[0]?.[1] || 0} entries</div>
+      <div class="value feeling">${escapeHtml(feeling)}</div>
+      <div class="stat-pic">${feelingMix(s.emotions)}</div>
+      <div class="sub">${escapeHtml(feelingNote)}</div>
     </div>
   `;
 }
@@ -1283,13 +1316,37 @@ function renderDailyChart(daily) {
   if(!host){host=document.createElement('div');host.id='daily-rhythm';wrap.append(host);}
   const observed=lastChartData.filter(d=>d.avg_intensity!=null);
   if(!observed.length){host.innerHTML='<p class="rhythm-empty">A little writing, a little perspective.<br>Your daily rhythm will appear here.</p>';$("mood-week-compare").innerHTML='';return;}
-  host.innerHTML=`<div class="rhythm-scale"><span>INTENSITY / 10</span><span>${fmtDateShort(lastChartData[0].date)} — ${fmtDateShort(lastChartData.at(-1).date)}</span></div><div class="rhythm-stems" role="group" aria-label="Daily emotional intensity">${lastChartData.map((d,i)=>`<button class="rhythm-day ${d.avg_intensity==null?'unwritten':''}" style="--level:${d.avg_intensity==null?0:(d.avg_intensity/10*100)}%" data-day="${i}" aria-pressed="false" aria-label="${fmtDateShort(d.date)}, ${d.avg_intensity==null?'no entries':d.avg_intensity+' out of 10, '+d.count+' entries'}"><span class="stem-track"><span class="stem-fill"></span></span><small>${new Date(d.date+'T12:00:00').getDate()}</small></button>`).join('')}</div><div class="rhythm-detail" aria-live="polite"></div>`;
+  host.innerHTML=`<div class="rhythm-scale"><span>INTENSITY / 10</span><span class="rhythm-legend"><i></i>7-day average</span><span>${fmtDateShort(lastChartData[0].date)} — ${fmtDateShort(lastChartData.at(-1).date)}</span></div><div class="rhythm-stems" role="group" aria-label="Daily emotional intensity">${lastChartData.map((d,i)=>`<button class="rhythm-day ${d.avg_intensity==null?'unwritten':''}" style="--level:${d.avg_intensity==null?0:(d.avg_intensity/10*100)}%" data-day="${i}" aria-pressed="false" aria-label="${fmtDateShort(d.date)}, ${d.avg_intensity==null?'no entries':d.avg_intensity+' out of 10, '+d.count+' entries'}"><span class="stem-track"><span class="stem-fill"></span></span><small>${new Date(d.date+'T12:00:00').getDate()}</small></button>`).join('')}</div><div class="rhythm-detail" aria-live="polite"></div>`;
   function select(i){const d=lastChartData[i];host.querySelectorAll('[data-day]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.day)===i)));host.querySelector('.rhythm-detail').innerHTML=`<div><span class="eyebrow">${escapeHtml(fmtDateShort(d.date))}</span><strong>${d.avg_intensity==null?'A quiet space':d.avg_intensity+' <small>/ 10</small>'}</strong></div><p>${d.avg_intensity==null?'No entry on this day.':d.count+' '+(d.count===1?'entry':'entries')+' · model-estimated intensity'}</p>${d.count?'<button class="text-action">Read this day ↗</button>':''}`;host.querySelector('.rhythm-detail button')?.addEventListener('click',()=>openArchiveDay(d.date));}
   host.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>select(Number(b.dataset.day)));
   select(lastChartData.findLastIndex(d=>d.avg_intensity!=null));
+  drawRhythmTrend(host.querySelector('.rhythm-stems'));
   const week=lastChartData.slice(-7),previous=lastChartData.slice(-14,-7);
   const avg=ds=>{const ps=ds.filter(d=>d.avg_intensity!=null);return ps.length?(ps.reduce((a,d)=>a+d.avg_intensity,0)/ps.length).toFixed(1):'—'};
   $("mood-week-compare").innerHTML=`<div><span class="eyebrow">THIS WEEK</span><strong>${avg(week)} <small>/ 10</small></strong><span>${avg(previous)} in the previous week</span></div><div><span class="eyebrow">MOMENTS KEPT</span><strong>${week.reduce((a,d)=>a+d.count,0)}</strong><span>Across the last seven days</span></div>`;
+}
+// The line follows the average of the seven days up to each day, so one heavy day doesn't read as a trend.
+// It starts on the seventh day: before that there aren't seven days to average.
+function rhythmAverage(days) {
+  return days.map((_, i) => {
+    if (i < 6) return null;
+    const seen = days.slice(i - 6, i + 1).filter(d => d.avg_intensity != null);
+    return seen.length ? seen.reduce((a, d) => a + d.avg_intensity, 0) / seen.length : null;
+  });
+}
+function drawRhythmTrend(stems) {
+  if (!stems) return;
+  stems.querySelector('.rhythm-trend')?.remove();
+  const bars = [...stems.querySelectorAll('.rhythm-day')], track = stems.querySelector('.stem-track');
+  if (bars.length < 2 || !track || !stems.clientWidth) return;
+  const box = stems.getBoundingClientRect(), t = track.getBoundingClientRect(), avg = rhythmAverage(lastChartData);
+  const top = t.top - box.top, h = t.height, W = box.width, H = box.height;
+  const pts = bars.map((b, i) => { const r = b.getBoundingClientRect(); return avg[i] == null ? null : [r.left - box.left + r.width / 2, top + h - avg[i] / 10 * h]; }).filter(Boolean);
+  if (pts.length < 2) return;
+  let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], mx = (x0 + x1) / 2; d += ` C${mx.toFixed(1)},${y0.toFixed(1)} ${mx.toFixed(1)},${y1.toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`; }
+  const last = pts.at(-1);
+  stems.insertAdjacentHTML('beforeend', `<svg class="rhythm-trend" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" width="${W.toFixed(0)}" height="${H.toFixed(0)}" aria-hidden="true"><path class="trend-glow" d="${d}"></path><path class="trend-line" pathLength="1" d="${d}"></path><circle class="trend-end" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4"></circle></svg>`);
 }
 function openArchiveDay(date){window.innerbloomDateFilter=date;document.dispatchEvent(new CustomEvent('innerbloom:archive-date',{detail:date}));currentEmotionFilter=null;$("search-input").value='';switchView('entries');}
 
@@ -1313,17 +1370,49 @@ function renderHeatmap(heatmap) {
   const lookup=new Map(days.map(d=>[Number(d.date.slice(-2)),d]));
   host.innerHTML=`<div class="month-story"><span class="eyebrow">YOUR WRITING DAYS</span><h3>${date.toLocaleDateString([], {month:'long'})}<small>${date.getFullYear()}</small></h3><div class="month-totals"><strong>${days.filter(d=>d.count).length}<span>days you made space</span></strong><strong>${days.reduce((a,d)=>a+d.count,0)}<span>moments kept</span></strong></div><p>Some days call for a page.<br>Others, just a pause.</p><div class="month-pager"><button class="btn" id="writing-prev" aria-label="Previous writing month" ${index===0?'disabled':''}>←</button><span>${index+1} / ${available.length}</span><button class="btn" id="writing-next" aria-label="Next writing month" ${index===available.length-1?'disabled':''}>→</button></div></div><div class="month-sheet"><div class="month-weekdays">${['M','T','W','T','F','S','S'].map(d=>`<span>${d}</span>`).join('')}</div><div class="month-days">${'<span></span>'.repeat(first)}${Array.from({length:count},(_,i)=>{const d=lookup.get(i+1);return `<button class="writing-day ${d?.count?'written':''}" ${!d?.count?'disabled':''} data-date="${d?.date||''}" aria-label="${date.toLocaleDateString([],{month:'long'})} ${i+1}, ${d?.count||0} entries"><span>${i+1}</span><i>${d?.count?String(d.count).padStart(2,'0'):''}</i></button>`}).join('')}</div><p class="calendar-key"><i></i> A day with a story · select to read</p></div>`;
   host.querySelectorAll('[data-date]:not(:disabled)').forEach(b=>b.onclick=()=>openArchiveDay(b.dataset.date));
+  renderWritingYear(heatmap);
   $("writing-prev").onclick=()=>{writingMonth=available[index-1];renderHeatmap(heatmap)};
   $("writing-next").onclick=()=>{writingMonth=available[index+1];renderHeatmap(heatmap)};
 }
 
+// Month names over the year chart, each above the week its first day falls in. A first month with only a few days
+// left is skipped, so it doesn't push out the next one's name; the newest one is kept inside the chart.
+function yearMonths(days, lead) {
+  const weeks=Math.ceil((days.length+lead)/7),marks=[];
+  days.forEach((d,i)=>{if(i===0||d.date.endsWith('-01'))marks.push([Math.floor((i+lead)/7),d.date.slice(0,7)])});
+  const kept=marks.filter(([w],i)=>!marks[i+1]||marks[i+1][0]-w>=3).map(([w,month])=>({month,start:Math.min(w,Math.max(0,weeks-3)),end:w>weeks-3}));
+  return kept.map((m,i)=>({...m,span:Math.min(4,(kept[i+1]?.start??weeks)-m.start)}));
+}
+function renderWritingYear(heatmap) {
+  const host=$("writing-year"); if(!host)return;
+  if(!heatmap?.length){host.innerHTML='';return;}
+  const first=new Date(heatmap[0].date+'T12:00:00'), lead=(first.getDay()+6)%7, written=heatmap.filter(d=>d.count).length;
+  let run=0,best=0;heatmap.forEach(d=>{run=d.count?run+1:0;best=Math.max(best,run)});
+  const weeks=Math.ceil((heatmap.length+lead)/7);
+  const scrolled=host.querySelector('.year-scroll')?.scrollLeft||0;
+  host.innerHTML=`<div class="year-head"><div><span class="eyebrow">YOUR YEAR OF WRITING</span><p><strong>${written}</strong> of the last ${heatmap.length} days have a page.</p></div><div class="year-key" aria-hidden="true"><span>less</span>${[0,1,2,3,4].map(n=>`<i style="background:${heatColor(n)}"></i>`).join('')}<span>more</span></div></div>
+  <div class="year-scroll"><div class="year-months" style="--weeks:${weeks}">${yearMonths(heatmap,lead).map(({month:m,start,span,end})=>`<button style="grid-column:${start+1} / span ${span}" data-month="${m}" class="${m===writingMonth?'current':''}${end?' end':''}" aria-label="Show ${new Date(m+'-01T12:00:00').toLocaleDateString([],{month:'long',year:'numeric'})} above">${new Date(m+'-01T12:00:00').toLocaleDateString([],{month:'short'})}</button>`).join('')}</div>
+  <div class="year-grid" style="--weeks:${weeks}" role="group" aria-label="Writing days over the last year">${'<span class="year-cell pad"></span>'.repeat(lead)}${heatmap.map((d,i)=>`<button class="year-cell${d.date.startsWith(writingMonth)?' in-month':''}" style="--i:${Math.floor((i+lead)/7)};background:${heatColor(d.count)}" ${d.count?'':'tabindex="-1"'} data-day="${d.date}" aria-label="${fmtDateShort(d.date)}, ${d.count} ${d.count===1?'entry':'entries'}" title="${fmtDateShort(d.date)} · ${d.count} ${d.count===1?'entry':'entries'}"></button>`).join('')}</div></div>
+  <p class="year-foot">Longest run this year: <strong>${best}</strong> ${best===1?'day':'days'} in a row · select a month to see it above, or a day to read it.</p>`;
+  host.querySelector('.year-scroll').scrollLeft=scrolled;  // the chart opens at today (see motion.css) and stays put when a month is chosen
+  host.querySelectorAll('.year-cell[data-day]').forEach(b=>b.onclick=()=>{const d=heatmap.find(x=>x.date===b.dataset.day);if(d?.count)openArchiveDay(d.date);else{writingMonth=d.date.slice(0,7);renderHeatmap(heatmap);}});
+  host.querySelectorAll('[data-month]').forEach(b=>b.onclick=()=>{const m=b.dataset.month;writingMonth=m;renderHeatmap(heatmap);host.querySelector(`[data-month="${m}"]`)?.focus({preventScroll:true});});
+}
+
 function renderEmotionBars(emotions) {
   const host=$("emotion-bars"); const total=emotions.reduce((a,[,n])=>a+n,0);
-  host.innerHTML=emotions.length?`<div class="feeling-segments" aria-hidden="true">${emotions.map(([e,n])=>`<span style="flex:${n};background:${emotionColor(e)}"></span>`).join('')}</div><div class="feeling-ledger">${emotions.slice(0,8).map(([e,n])=>`<div><span class="feeling-mark" style="--feeling:${emotionColor(e)}"></span><span>${escapeHtml(e)}</span><strong>${Math.round(n/total*100)}<small>%</small></strong><small>${n} entries</small></div>`).join('')}</div>`:'<p>Your feelings will find their place here.</p>';
+  if(!emotions.length){host.innerHTML='<p>Your feelings will find their place here.</p>';return;}
+  let at=0;const gap=emotions.length>1?1.2:0;
+  const ring=emotions.map(([e,n],i)=>{const len=n/total*100,seg=`<circle class="donut-seg" style="--i:${i};stroke:${emotionColor(e)}" cx="21" cy="21" r="15.915" pathLength="100" stroke-dasharray="${Math.max(0.01,len-gap).toFixed(2)} ${(100-len+gap).toFixed(2)}" stroke-dashoffset="${(25-at).toFixed(2)}"></circle>`;at+=len;return seg}).join('');
+  const top=topFeelings(emotions),[topE,topN]=top[0],topShare=Math.round(topN/total*100);
+  const says=top.length===1?`${topE} is the most common feeling, in ${topShare}% of entries`:`${emotions.length} different feelings. The ${top.length} most common are each in ${topShare}% of entries`;
+  const middle=top.length===1?`<strong>${topShare}<small>%</small></strong><span>${escapeHtml(topE)}</span>`:`<strong>${emotions.length}</strong><span>feelings</span>`;
+  host.innerHTML=`<div class="feeling-chart"><figure class="feeling-donut" aria-label="${escapeHtml(says)}"><svg viewBox="0 0 42 42" aria-hidden="true"><circle class="donut-hole" cx="21" cy="21" r="15.915"></circle>${ring}</svg><figcaption>${middle}</figcaption></figure><div class="feeling-ledger">${emotions.slice(0,8).map(([e,n],i)=>`<div style="--i:${i};--share:${(n/emotions[0][1]*100).toFixed(1)}%;--feeling:${emotionColor(e)}"><span class="feeling-mark"></span><span>${escapeHtml(e)}</span><strong>${Math.round(n/total*100)}<small>%</small></strong><small>${n} entries</small><b class="feeling-share" aria-hidden="true"></b></div>`).join('')}</div></div>`;
 }
 function renderTagCloud(tags) {
   const host=$("tag-cloud");host.className='topic-ledger';host.innerHTML='';
-  tags.forEach(([tag,count],i)=>{const b=document.createElement('button');b.innerHTML=`<small>${String(i+1).padStart(2,'0')}</small><span>${escapeHtml(tag)}</span><small>${count} entries</small><span>↗</span>`;b.onclick=()=>{window.innerbloomDateFilter=null;currentEmotionFilter=null;$("search-input").value=tag;switchView('entries')};host.append(b)});
+  const most=Math.max(1,...tags.map(([,c])=>c));
+  tags.forEach(([tag,count],i)=>{const b=document.createElement('button');b.style.setProperty('--i',i);b.style.setProperty('--share',(count/most*100).toFixed(1)+'%');b.innerHTML=`<small>${String(i+1).padStart(2,'0')}</small><span>${escapeHtml(tag)}</span><small>${count} entries</small><span>↗</span>`;b.onclick=()=>{window.innerbloomDateFilter=null;currentEmotionFilter=null;$("search-input").value=tag;switchView('entries')};host.append(b)});
   if(!tags.length)host.innerHTML='<p>Topics emerge as you write.</p>';
 }
 
@@ -2066,7 +2155,7 @@ async function openPersonModal(key) {
 
 function fmtNoteDate(iso) {
   if (!iso) return "";
-  try { return new Date(iso).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" }); }
+  try { return localDay(iso).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" }); }
   catch { return iso.slice(0, 10); }
 }
 

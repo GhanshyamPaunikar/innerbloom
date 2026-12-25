@@ -1,4 +1,14 @@
-> **Already using 1.0.0? Copy your journal out before you install this version.** 1.0.0 kept your journal inside the app, so replacing the app deletes it. The steps are under [Moving from 1.0.0](#moving-from-100). It takes about two minutes, and you only do it once.
+> **Already using 1.0.0? Copy your journal out before you install this version.** 1.0.0 kept your journal inside the app, so replacing the app deletes it. The steps are further down this page, under **Moving from 1.0.0**. It takes about two minutes, and you only do it once.
+>
+> **Already using 1.0.1?** Just replace the app. Your journal stays where it is.
+
+## New in 1.0.2
+
+- **Chat finds what people told you.** "What did Sam tell me?" could get "I don't see that in your entries" when your entry said it in your own words instead of quoting Sam.
+- **Insights show more.** A 7-day average line, a year of writing days you can click through, and a ring of your feelings.
+- **A tie is shown as a tie.** "Top emotion" no longer picks one feeling when several are just as common.
+- **Dates are right in America.** Insights, People and the Memory map could show the day before.
+- **Charts and numbers move gently into place**, and stay still if your computer is set to reduce motion.
 
 ## New in 1.0.1
 
