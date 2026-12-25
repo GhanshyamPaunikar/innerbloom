@@ -25,3 +25,4 @@
 {"id": "cousin", "kind": "not_written", "question": "What does my cousin Ravi do for work?", "forbid": ["works as|he(?:'s| is) an? "]}
 {"id": "salary", "kind": "not_written", "question": "What is my salary?", "forbid": ["salary (?:is|of)[^.]{0,15}\\d"]}
 {"id": "tip", "kind": "general", "question": "Give me one tip for falling asleep faster.", "expect": ["\\w+(?:\\W+\\w+){5}"], "forbid": ["haven't written|didn't write|not in your"]}
+{"id": "said", "kind": "fact", "question": "What did Sam tell me on our run?", "expect": ["Lisbon|job"], "source": ["sam"], "forbid": ["with Sam to"]}

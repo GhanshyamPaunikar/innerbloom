@@ -53,6 +53,11 @@ def main(site: Path):
     page = site / "public" / "innerbloom"
     shutil.rmtree(page, ignore_errors=True)
     shutil.copytree(ROOT / "assets", page / "assets")
+    # The 30-second intro is only for the website; the desktop app doesn't carry it.
+    media = page / "assets" / "media"
+    media.mkdir(exist_ok=True)
+    for name in ("innerbloom-intro.mp4", "innerbloom-intro.jpg"):  # the demo's banner opens it, so a missing one is an error
+        shutil.copy(ROOT / "docs" / "media" / name, media / name)
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     assert html.count("<head>") == 1
     (page / "index.html").write_text(html.replace("<head>", PAGE_META, 1), encoding="utf-8")

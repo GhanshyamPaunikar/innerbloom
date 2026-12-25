@@ -12,6 +12,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,8 +51,14 @@ def package() -> Path:
         subprocess.run(["ditto", str(DIST / "Innerbloom.app"), str(stage / "Innerbloom.app")], check=True)
         (stage / "Applications").symlink_to("/Applications")
         out.unlink(missing_ok=True)
-        subprocess.run(["hdiutil", "create", "-volname", "Innerbloom", "-srcfolder", str(stage),
-                        "-ov", "-format", "UDZO", str(out)], check=True)
+        make = ["hdiutil", "create", "-volname", "Innerbloom", "-srcfolder", str(stage), "-ov", "-format", "UDZO", str(out)]
+        for wait in (5, 10, 20, 40, 0):   # "Resource busy" while macOS is still scanning the new app; it passes
+            if subprocess.run(make).returncode == 0:
+                break
+            print(f"hdiutil failed, trying again in {wait} seconds" if wait else "hdiutil failed five times", flush=True)
+            time.sleep(wait)
+        else:
+            raise SystemExit("could not make the installer")
         shutil.rmtree(stage)
         return out
     if system == "Windows":

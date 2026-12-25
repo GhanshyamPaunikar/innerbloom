@@ -25,7 +25,7 @@ https://github.com/user-attachments/assets/96337b4e-9c80-4f42-8095-d7b92266657f
 
 
 
-<p align="center"><sub>Product tour · sound on</sub></p>
+<p align="center"><sub>Product tour · sound on · short on time? <a href="docs/media/innerbloom-intro.mp4">Watch the 30-second intro</a></sub></p>
 
 <br>
 
